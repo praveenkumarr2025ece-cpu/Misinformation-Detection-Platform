@@ -13,7 +13,9 @@ import {
     AlertCircle,
     Loader2,
     Trash2,
-    Edit
+    Edit,
+    ImagePlus,
+    X
 } from 'lucide-react';
 
 import API from '../api/axios';
@@ -29,6 +31,12 @@ function VerifyNews() {
     const [submitting, setSubmitting] = useState(false);
     const [deletingArticleId, setDeletingArticleId] = useState(null);
 
+    // Image states
+    const [selectedImage, setSelectedImage] = useState(null);
+    const [imagePreview, setImagePreview] = useState('');
+    const [imageUrl, setImageUrl] = useState('');
+    const [imagePublicId, setImagePublicId] = useState('');
+
     // Edit article state
     const [editingArticleId, setEditingArticleId] = useState(null);
     const [editingStatus, setEditingStatus] = useState('');
@@ -37,6 +45,7 @@ function VerifyNews() {
     const [messageType, setMessageType] = useState('');
 
     const MAX_CONTENT_LENGTH = 5000;
+    const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
     // Validate source URL
     const isValidURL = (url) => {
@@ -92,8 +101,86 @@ function VerifyNews() {
         fetchArticles();
     }, []);
 
+    // Reset image selection
+    const resetImage = () => {
+        if (imagePreview.startsWith('blob:')) {
+            URL.revokeObjectURL(imagePreview);
+        }
+
+        setSelectedImage(null);
+        setImagePreview('');
+        setImageUrl('');
+        setImagePublicId('');
+    };
+
+    // Select image and show preview
+    const handleImageChange = (e) => {
+        const file = e.target.files?.[0];
+
+        if (!file) return;
+
+        if (!file.type.startsWith('image/')) {
+            setMessageType('error');
+            setMessage('Please select a valid image file.');
+            e.target.value = '';
+            return;
+        }
+
+        if (file.size > MAX_IMAGE_SIZE) {
+            setMessageType('error');
+            setMessage('Image size must be less than 5 MB.');
+            e.target.value = '';
+            return;
+        }
+
+        if (imagePreview.startsWith('blob:')) {
+            URL.revokeObjectURL(imagePreview);
+        }
+
+        setSelectedImage(file);
+        setImagePreview(URL.createObjectURL(file));
+
+        setMessage('');
+        setMessageType('');
+    };
+
+    // Upload selected image to Cloudinary
+    const uploadSelectedImage = async (token) => {
+        if (!selectedImage) {
+            return {
+                url: imageUrl,
+                publicId: imagePublicId
+            };
+        }
+
+        const formData = new FormData();
+
+        formData.append('image', selectedImage);
+
+        const response = await API.post(
+            '/upload/image',
+            formData,
+            {
+                headers: {
+                    Authorization: `Bearer ${token}`
+                }
+            }
+        );
+
+        if (!response.data.success || !response.data.image) {
+            throw new Error('Image upload failed. Please try again.');
+        }
+
+        return {
+            url: response.data.image.url,
+            publicId: response.data.image.publicId
+        };
+    };
+
     // Start editing an article
     const handleEditArticle = (article) => {
+        resetImage();
+
         setEditingArticleId(article._id);
 
         setTitle(article.title || '');
@@ -101,10 +188,14 @@ function VerifyNews() {
         setSource(article.source || '');
         setEditingStatus(article.status || 'Pending');
 
+        // Keep the existing image while editing
+        setImageUrl(article.imageUrl || '');
+        setImagePublicId(article.imagePublicId || '');
+        setImagePreview(article.imageUrl || '');
+
         setMessage('');
         setMessageType('');
 
-        // Scroll to the form
         window.scrollTo({
             top: 0,
             behavior: 'smooth'
@@ -113,6 +204,8 @@ function VerifyNews() {
 
     // Cancel editing
     const handleCancelEdit = () => {
+        resetImage();
+
         setEditingArticleId(null);
         setEditingStatus('');
 
@@ -166,20 +259,22 @@ function VerifyNews() {
         try {
             setSubmitting(true);
 
+            // First upload the selected image
+            const uploadedImage = await uploadSelectedImage(token);
+
             const articleData = {
                 title: title.trim(),
                 content: content.trim(),
-                source: source.trim()
+                source: source.trim(),
+                imageUrl: uploadedImage.url || '',
+                imagePublicId: uploadedImage.publicId || ''
             };
 
             // UPDATE EXISTING ARTICLE
             if (editingArticleId) {
                 const response = await API.put(
                     `/articles/${editingArticleId}`,
-                    {
-                        ...articleData,
-                        status: editingStatus
-                    },
+                    articleData,
                     {
                         headers: {
                             Authorization: `Bearer ${token}`
@@ -191,7 +286,6 @@ function VerifyNews() {
 
                 console.log('ARTICLE UPDATE SUCCESS:', response.data);
 
-                // Update article in frontend state
                 setArticles((previousArticles) =>
                     previousArticles.map((article) =>
                         article._id === editingArticleId
@@ -200,7 +294,6 @@ function VerifyNews() {
                     )
                 );
 
-                // Notify other components
                 window.dispatchEvent(new Event('articlesUpdated'));
 
                 setEditingArticleId(null);
@@ -209,6 +302,8 @@ function VerifyNews() {
                 setTitle('');
                 setContent('');
                 setSource('');
+
+                resetImage();
 
                 setMessageType('success');
                 setMessage('Article updated successfully!');
@@ -229,13 +324,11 @@ function VerifyNews() {
 
                 console.log('ARTICLE API SUCCESS:', response.data);
 
-                // Update article list
                 setArticles((previousArticles) => [
                     newArticle,
                     ...previousArticles
                 ]);
 
-                // Notify other components
                 window.dispatchEvent(new Event('articlesUpdated'));
 
                 // Create notification in MongoDB
@@ -276,6 +369,8 @@ function VerifyNews() {
                 setTitle('');
                 setContent('');
                 setSource('');
+
+                resetImage();
 
                 setMessageType('success');
 
@@ -345,7 +440,6 @@ function VerifyNews() {
                     )
                 );
 
-                // Cancel edit if the edited article was deleted
                 if (editingArticleId === articleId) {
                     handleCancelEdit();
                 }
@@ -509,6 +603,53 @@ function VerifyNews() {
                         />
                     </div>
 
+                    {/* Image Upload */}
+                    <div>
+                        <label className="mb-2 flex items-center gap-2 text-sm font-medium text-slate-700">
+                            <ImagePlus size={17} />
+                            Article Image
+                        </label>
+
+                        <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleImageChange}
+                            disabled={submitting}
+                            className="block w-full cursor-pointer rounded-lg border border-slate-300 bg-white text-sm text-slate-600 file:mr-4 file:cursor-pointer file:border-0 file:bg-blue-50 file:px-4 file:py-3 file:font-medium file:text-blue-700 hover:file:bg-blue-100"
+                        />
+
+                        <p className="mt-2 text-xs text-slate-500">
+                            Select JPG, PNG or another image format. Maximum size: 5 MB.
+                        </p>
+
+                        {/* Image Preview */}
+                        {imagePreview && (
+                            <div className="mt-4 max-w-sm">
+                                <div className="mb-2 flex items-center justify-between">
+                                    <p className="text-sm font-medium text-slate-700">
+                                        Image Preview
+                                    </p>
+
+                                    <button
+                                        type="button"
+                                        onClick={resetImage}
+                                        disabled={submitting}
+                                        className="flex items-center gap-1 text-sm text-red-600 hover:text-red-700 disabled:opacity-50"
+                                    >
+                                        <X size={16} />
+                                        Remove
+                                    </button>
+                                </div>
+
+                                <img
+                                    src={imagePreview}
+                                    alt="Article preview"
+                                    className="max-h-64 w-full rounded-xl border border-slate-200 object-contain"
+                                />
+                            </div>
+                        )}
+                    </div>
+
                     {/* Message */}
                     {message && (
                         <div
@@ -631,6 +772,15 @@ function VerifyNews() {
                                         <h3 className="font-semibold text-slate-900">
                                             {article.title}
                                         </h3>
+
+                                        {/* Article Image */}
+                                        {article.imageUrl && (
+                                            <img
+                                                src={article.imageUrl}
+                                                alt={article.title}
+                                                className="mt-3 max-h-72 w-full max-w-lg rounded-xl border border-slate-200 object-contain"
+                                            />
+                                        )}
 
                                         <p className="mt-2 line-clamp-3 whitespace-pre-wrap text-sm text-slate-600">
                                             {article.content}

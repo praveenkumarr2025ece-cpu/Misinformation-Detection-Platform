@@ -19,6 +19,17 @@ const articleSchema = new mongoose.Schema({
         required: true
     },
 
+    // Cloudinary image details
+    imageUrl: {
+        type: String,
+        default: ''
+    },
+
+    imagePublicId: {
+        type: String,
+        default: ''
+    },
+
     status: {
         type: String,
         enum: ['Pending', 'Verified', 'Fake News', 'Under Review'],

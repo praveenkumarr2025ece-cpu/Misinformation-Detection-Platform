@@ -1,6 +1,10 @@
 
 const express = require('express');
 const dotenv = require('dotenv');
+
+// Load environment variables first
+dotenv.config();
+
 const connectDB = require('./config/db');
 
 const Egrouter = require('./routes/Egrouter');
@@ -16,13 +20,15 @@ const articleRouter = require('./routes/articleRouter');
 const reportRouter = require('./routes/reportRouter');
 const notificationRouter = require('./routes/notificationRouter');
 const contactRouter = require('./routes/contactRouter');
-const app = express();
+const uploadRouter = require('./routes/uploadRouter');
 
-dotenv.config();
+const app = express();
 
 // Middlewares
 app.use(express.json());
+
 app.use(helmet());
+
 app.use(cors({
     origin: ['http://localhost:5173', 'http://localhost:5174'],
     credentials: true
@@ -34,13 +40,12 @@ app.use('/todo', todoRouter);
 app.use('/user', userRouter);
 app.use('/articles', articleRouter);
 app.use('/reports', reportRouter);
-// Global error middleware (must be last)
 app.use('/notifications', notificationRouter);
-
 app.use('/contact', contactRouter);
+app.use('/upload', uploadRouter);
+
+// Global error middleware (must be last)
 app.use(errorMiddleware);
-
-
 
 // Database connection
 connectDB();
