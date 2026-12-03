@@ -1,24 +1,32 @@
 
 import { useEffect, useState } from 'react';
 
-import TaskCard from '../components/dashboard/TaskCard';
-import ActivityCard from '../components/dashboard/ActivityCard';
-
 import {
     Clock,
     CheckCircle,
     ShieldAlert,
-    Loader,
-    FileText
+    FileText,
+    Newspaper
 } from 'lucide-react';
 
 import {
-    ResponsiveContainer,
+    Card,
+    CardHeader,
+    CardTitle,
+    CardDescription,
+    CardContent
+} from '../components/ui/card';
+
+import ActivityCard from '../components/dashboard/ActivityCard';
+
+import { getReportSummary } from '../api/reportAPI';
+
+import {
     PieChart,
     Pie,
     Cell,
     Tooltip,
-    Legend,
+    ResponsiveContainer,
     BarChart,
     Bar,
     XAxis,
@@ -27,336 +35,363 @@ import {
 } from 'recharts';
 
 
+function StatCard({
+    title,
+    count,
+    description,
+    Icon,
+    color,
+    iconColor
+}) {
+    return (
+        <Card className="group relative overflow-hidden border border-gray-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg dark:border-gray-700 dark:bg-gray-800">
+
+            <div className={`absolute left-0 top-0 h-1 w-full ${color}`} />
+
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+
+                <div>
+                    <CardDescription>{title}</CardDescription>
+
+                    <CardTitle className="mt-3 text-3xl font-bold text-gray-900 dark:text-white">
+                        {count}
+                    </CardTitle>
+                </div>
+
+                <div className={`rounded-xl p-3 ${iconColor}`}>
+                    <Icon size={24} />
+                </div>
+
+            </CardHeader>
+
+            <CardContent>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                    {description}
+                </p>
+            </CardContent>
+
+        </Card>
+    );
+}
+
+
 function Home() {
 
-    const [articles, setArticles] = useState([]);
+    const [dashboard, setDashboard] = useState({
+        totalArticles: 0,
+        pendingArticles: 0,
+        verifiedArticles: 0,
+        fakeArticles: 0,
+        reviewArticles: 0,
+        chartData: [],
+        recentArticles: []
+    });
 
-    // Read articles from localStorage
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+
+    // Fetch dashboard data from backend
     useEffect(() => {
-        const loadArticles = () => {
-            const savedArticles = JSON.parse(
-                localStorage.getItem('articles') || '[]'
-            );
 
-            setArticles(savedArticles);
+        const fetchDashboard = async () => {
+            try {
+                setLoading(true);
+                setError('');
+
+                const data = await getReportSummary();
+
+                setDashboard(data);
+
+            } catch (err) {
+                console.error('Dashboard API error:', err);
+
+                setError(
+                    err.message || 'Unable to load dashboard data'
+                );
+
+            } finally {
+                setLoading(false);
+            }
         };
 
-        loadArticles();
+        fetchDashboard();
 
-        window.addEventListener('storage', loadArticles);
-
-        return () => {
-            window.removeEventListener('storage', loadArticles);
-        };
     }, []);
 
 
-    // Calculate dashboard statistics
-    const pendingCount = articles.filter(
-        article => article.status === 'Pending'
-    ).length;
-
-    const verifiedCount = articles.filter(
-        article => article.status === 'Verified'
-    ).length;
-
-    const fakeCount = articles.filter(
-        article => article.status === 'Fake News'
-    ).length;
-
-    const reviewCount = articles.filter(
-        article => article.status === 'Under Review'
-    ).length;
+    const {
+        totalArticles,
+        pendingArticles,
+        verifiedArticles,
+        fakeArticles,
+        chartData,
+        recentArticles
+    } = dashboard;
 
 
-    // Pie chart data
-    const pieData = [
-        { name: 'Pending', value: pendingCount, color: '#EAB308' },
-        { name: 'Verified', value: verifiedCount, color: '#22C55E' },
-        { name: 'Fake News', value: fakeCount, color: '#EF4444' },
-        { name: 'Under Review', value: reviewCount, color: '#3B82F6' }
-    ].filter(item => item.value > 0);
+    const pieColors = [
+        '#EAB308',
+        '#22C55E',
+        '#EF4444',
+        '#3B82F6'
+    ];
 
 
-    // Weekly verification activity
-    const weeklyData = Array.from({ length: 7 }, (_, index) => {
-        const date = new Date();
-
-        date.setHours(0, 0, 0, 0);
-        date.setDate(date.getDate() - (6 - index));
-
-        const dateKey = date.toDateString();
-
-        const count = articles.filter(article => {
-            const submittedDate = new Date(article.submittedAt);
-
-            return (
-                !isNaN(submittedDate.getTime()) &&
-                submittedDate.toDateString() === dateKey
-            );
-        }).length;
-
-        return {
-            day: date.toLocaleDateString('en-US', {
-                weekday: 'short'
-            }),
-            articles: count
-        };
-    });
+    // Weekly data will be connected to the backend later.
+    const weeklyData = [
+        { day: 'Mon', submissions: 0 },
+        { day: 'Tue', submissions: 0 },
+        { day: 'Wed', submissions: 0 },
+        { day: 'Thu', submissions: 0 },
+        { day: 'Fri', submissions: 0 },
+        { day: 'Sat', submissions: 0 },
+        { day: 'Sun', submissions: 0 }
+    ];
 
 
-    // Recent activity
-    const recentArticles = [...articles]
-        .sort((a, b) =>
-            new Date(b.submittedAt) - new Date(a.submittedAt)
-        )
-        .slice(0, 5);
+    const pieData = chartData.filter(
+        item => item.value > 0
+    );
 
 
-    // Status colors
-    const getStatusColor = (status) => {
-        switch (status) {
-            case 'Verified':
-                return 'bg-green-100 text-green-700';
-
-            case 'Fake News':
-                return 'bg-red-100 text-red-700';
-
-            case 'Under Review':
-                return 'bg-blue-100 text-blue-700';
-
-            default:
-                return 'bg-yellow-100 text-yellow-700';
-        }
-    };
-
-
-    // Time formatting
-    const getTimeAgo = (dateValue) => {
-        const date = new Date(dateValue);
-
-        if (isNaN(date.getTime())) {
-            return 'Recently submitted';
-        }
-
-        const difference = Math.max(
-            0,
-            Date.now() - date.getTime()
+    if (loading) {
+        return (
+            <div className="p-8 text-center text-gray-500">
+                Loading dashboard...
+            </div>
         );
-
-        const minutes = Math.floor(difference / 60000);
-
-        if (minutes < 1) return 'Just now';
-        if (minutes < 60) return `${minutes} minutes ago`;
-
-        const hours = Math.floor(minutes / 60);
-
-        if (hours < 24) return `${hours} hours ago`;
-
-        const days = Math.floor(hours / 24);
-
-        return `${days} days ago`;
-    };
+    }
 
 
     return (
 
-        <main className="flex-1 min-w-0 min-h-screen p-4 md:p-8 bg-background text-foreground">
+        <div className="w-full min-w-0 space-y-8 p-4 sm:p-6 lg:p-8">
 
-            {/* Dashboard Heading */}
+            {/* Dashboard Header */}
+            <div>
+                <h1 className="text-2xl font-bold text-gray-900 dark:text-white sm:text-3xl">
+                    Dashboard Overview
+                </h1>
 
-            <h1 className="text-2xl font-bold mb-2">
-                Welcome to TruthLens!
-            </h1>
+                <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+                    Monitor your news verification activities and platform statistics.
+                </p>
+            </div>
 
-            <p className="text-muted-foreground mb-8">
-                Your misinformation detection workspace.
-            </p>
+
+            {error && (
+                <div className="rounded-lg bg-red-100 p-4 text-sm text-red-700">
+                    {error}
+                </div>
+            )}
 
 
             {/* Statistics Cards */}
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6 mb-8">
+                <StatCard
+                    title="Total Submissions"
+                    count={totalArticles}
+                    description="Total articles submitted"
+                    Icon={FileText}
+                    color="bg-blue-500"
+                    iconColor="bg-blue-100 text-blue-700"
+                />
 
-                <TaskCard
+                <StatCard
                     title="Pending"
-                    count={pendingCount}
-                    description="Pending verification"
-                    icon={Clock}
-                    color="bg-yellow-100 text-yellow-700"
+                    count={pendingArticles}
+                    description="Waiting for verification"
+                    Icon={Clock}
+                    color="bg-yellow-500"
+                    iconColor="bg-yellow-100 text-yellow-700"
                 />
 
-                <TaskCard
+                <StatCard
                     title="Verified"
-                    count={verifiedCount}
-                    description="Verified articles"
-                    icon={CheckCircle}
-                    color="bg-green-100 text-green-700"
+                    count={verifiedArticles}
+                    description="Articles confirmed as genuine"
+                    Icon={CheckCircle}
+                    color="bg-green-500"
+                    iconColor="bg-green-100 text-green-700"
                 />
 
-                <TaskCard
+                <StatCard
                     title="Fake News"
-                    count={fakeCount}
-                    description="Detected articles"
-                    icon={ShieldAlert}
-                    color="bg-red-100 text-red-700"
-                />
-
-                <TaskCard
-                    title="Under Review"
-                    count={reviewCount}
-                    description="Currently reviewing"
-                    icon={Loader}
-                    color="bg-blue-100 text-blue-700"
+                    count={fakeArticles}
+                    description="Articles identified as fake"
+                    Icon={ShieldAlert}
+                    color="bg-red-500"
+                    iconColor="bg-red-100 text-red-700"
                 />
 
             </div>
 
 
-            {/* Analytics Charts */}
+            {/* Charts */}
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
 
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-8">
+                {/* Article Status Distribution */}
+                <Card className="min-w-0 border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
 
-                {/* Pie Chart */}
+                    <CardHeader>
+                        <CardTitle>Article Status Distribution</CardTitle>
 
-                <div className="bg-card text-card-foreground p-6 rounded-xl border border-border shadow-sm">
+                        <CardDescription>
+                            Overview of submitted article statuses
+                        </CardDescription>
+                    </CardHeader>
 
-                    <h2 className="text-lg font-semibold mb-2">
-                        Verification Distribution
-                    </h2>
+                    <CardContent>
 
-                    <p className="text-sm text-muted-foreground mb-4">
-                        Breakdown of submitted articles by status.
-                    </p>
+                        {pieData.length === 0 ? (
 
-                    {articles.length === 0 ? (
+                            <div className="flex h-[280px] flex-col items-center justify-center text-gray-400">
+                                <Newspaper size={40} />
 
-                        <div className="h-[280px] flex flex-col items-center justify-center text-muted-foreground">
-                            <FileText size={40} className="mb-3 opacity-50" />
-                            <p>No verification data available yet.</p>
+                                <p className="mt-3 text-sm">
+                                    No article data available yet.
+                                </p>
+                            </div>
+
+                        ) : (
+
+                            <div className="h-[280px] w-full">
+
+                                <ResponsiveContainer width="100%" height="100%">
+
+                                    <PieChart>
+
+                                        <Pie
+                                            data={pieData}
+                                            dataKey="value"
+                                            nameKey="name"
+                                            cx="50%"
+                                            cy="50%"
+                                            outerRadius={95}
+                                            innerRadius={55}
+                                            paddingAngle={3}
+                                            label
+                                        >
+                                            {pieData.map((entry, index) => (
+                                                <Cell
+                                                    key={entry.name}
+                                                    fill={pieColors[index]}
+                                                />
+                                            ))}
+                                        </Pie>
+
+                                        <Tooltip />
+
+                                    </PieChart>
+
+                                </ResponsiveContainer>
+
+                            </div>
+
+                        )}
+
+                    </CardContent>
+                </Card>
+
+
+                {/* Weekly Submissions */}
+                <Card className="min-w-0 border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
+
+                    <CardHeader>
+                        <CardTitle>Weekly Submissions</CardTitle>
+
+                        <CardDescription>
+                            Articles submitted during the last seven days
+                        </CardDescription>
+                    </CardHeader>
+
+                    <CardContent>
+
+                        <div className="h-[280px] w-full">
+
+                            <ResponsiveContainer width="100%" height="100%">
+
+                                <BarChart data={weeklyData}>
+
+                                    <CartesianGrid
+                                        strokeDasharray="3 3"
+                                        vertical={false}
+                                    />
+
+                                    <XAxis dataKey="day" />
+
+                                    <YAxis allowDecimals={false} />
+
+                                    <Tooltip />
+
+                                    <Bar
+                                        dataKey="submissions"
+                                        fill="#3B82F6"
+                                        radius={[6, 6, 0, 0]}
+                                    />
+
+                                </BarChart>
+
+                            </ResponsiveContainer>
+
+                        </div>
+
+                    </CardContent>
+                </Card>
+
+            </div>
+
+
+            {/* Recent Activity */}
+            <Card className="border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
+
+                <CardHeader>
+                    <CardTitle>Recent Activity</CardTitle>
+
+                    <CardDescription>
+                        Your latest submitted news articles
+                    </CardDescription>
+                </CardHeader>
+
+                <CardContent>
+
+                    {recentArticles.length === 0 ? (
+
+                        <div className="flex flex-col items-center justify-center py-10 text-gray-400">
+
+                            <Newspaper size={40} />
+
+                            <p className="mt-3 text-sm">
+                                No recent activity yet.
+                            </p>
+
                         </div>
 
                     ) : (
 
-                        <ResponsiveContainer width="100%" height={280}>
-                            <PieChart>
-                                <Pie
-                                    data={pieData}
-                                    dataKey="value"
-                                    nameKey="name"
-                                    cx="50%"
-                                    cy="45%"
-                                    outerRadius={90}
-                                    paddingAngle={3}
-                                    label
-                                >
-                                    {pieData.map((entry) => (
-                                        <Cell
-                                            key={entry.name}
-                                            fill={entry.color}
-                                        />
-                                    ))}
-                                </Pie>
+                        <div className="space-y-4">
 
-                                <Tooltip />
-                                <Legend />
-                            </PieChart>
-                        </ResponsiveContainer>
+                            {recentArticles.map(article => (
+
+                                <ActivityCard
+                                    key={article._id}
+                                    title={article.title}
+                                    status={article.status || 'Pending'}
+                                    date={article.submittedAt}
+                                />
+
+                            ))}
+
+                        </div>
 
                     )}
 
-                </div>
+                </CardContent>
 
+            </Card>
 
-                {/* Bar Chart */}
-
-                <div className="bg-card text-card-foreground p-6 rounded-xl border border-border shadow-sm">
-
-                    <h2 className="text-lg font-semibold mb-2">
-                        Weekly Verification Activity
-                    </h2>
-
-                    <p className="text-sm text-muted-foreground mb-4">
-                        Articles submitted during the last 7 days.
-                    </p>
-
-                    <ResponsiveContainer width="100%" height={280}>
-                        <BarChart data={weeklyData}>
-
-                            <CartesianGrid
-                                strokeDasharray="3 3"
-                                stroke="var(--border)"
-                            />
-
-                            <XAxis
-                                dataKey="day"
-                                stroke="var(--muted-foreground)"
-                            />
-
-                            <YAxis
-                                allowDecimals={false}
-                                stroke="var(--muted-foreground)"
-                            />
-
-                            <Tooltip />
-
-                            <Bar
-                                dataKey="articles"
-                                name="Submitted Articles"
-                                fill="#6366F1"
-                                radius={[6, 6, 0, 0]}
-                            />
-
-                        </BarChart>
-                    </ResponsiveContainer>
-
-                </div>
-
-            </div>
-
-
-            {/* Recent Verification Activity */}
-
-            <div className="bg-card text-card-foreground p-6 rounded-xl shadow-sm border border-border">
-
-                <h2 className="text-xl font-semibold mb-4">
-                    Recent Verification Activity
-                </h2>
-
-                {recentArticles.length === 0 ? (
-
-                    <div className="py-10 text-center text-muted-foreground">
-                        <FileText size={36} className="mx-auto mb-3 opacity-50" />
-
-                        <p className="font-medium">
-                            No recent activity
-                        </p>
-
-                        <p className="text-sm mt-1">
-                            Submit your first article to see activity here.
-                        </p>
-                    </div>
-
-                ) : (
-
-                    recentArticles.map((article) => (
-
-                        <ActivityCard
-                            key={article.id}
-                            title={article.title}
-                            source={`Source: ${article.source || 'Not provided'}`}
-                            status={article.status}
-                            time={getTimeAgo(article.submittedAt)}
-                            color={getStatusColor(article.status)}
-                        />
-
-                    ))
-
-                )}
-
-            </div>
-
-        </main>
+        </div>
     );
 }
 

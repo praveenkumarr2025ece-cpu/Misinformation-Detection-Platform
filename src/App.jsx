@@ -8,6 +8,13 @@ import VerifyNews from './Pages/VerifyNews';
 import History from './Pages/History';
 import Reports from './Pages/Reports';
 import Settings from './Pages/Settings';
+import AdminContacts from './Pages/AdminContacts';
+import AdminArticles from './Pages/AdminArticles';
+import AdminDashboard from './Pages/AdminDashboard';
+import AdminUsers from './Pages/AdminUsers';
+
+import Todo from "./component/Todo";
+import User from "./component/User";
 
 import {
     BrowserRouter,
@@ -44,17 +51,53 @@ function Layout() {
 
                 {/* Dashboard Layout */}
                 <Route element={<DashboardLayout />}>
+
                     <Route path="/home" element={<Home />} />
+
                     <Route path="/verify" element={<VerifyNews />} />
+
                     <Route path="/history" element={<History />} />
+
                     <Route path="/reports" element={<Reports />} />
+
                     <Route path="/settings" element={<Settings />} />
+
+                    {/* Admin Dashboard */}
+                    <Route
+                        path="/admin/dashboard"
+                        element={<AdminDashboard />}
+                    />
+
+                    {/* Admin Article Management */}
+                    <Route
+                        path="/admin/articles"
+                        element={<AdminArticles />}
+                    />
+
+                    {/* Admin Contact Management */}
+                    <Route
+                        path="/admin/contacts"
+                        element={<AdminContacts />}
+                    />
+
+                    {/* Admin User Management */}
+                    <Route
+                        path="/admin/users"
+                        element={<AdminUsers />}
+                    />
+
                 </Route>
 
                 {/* Other Pages */}
                 <Route path="/about" element={<About />} />
+
                 <Route path="/signup" element={<SignUp />} />
+
                 <Route path="/contact" element={<Contact />} />
+
+                <Route path="/todo" element={<Todo />} />
+
+                <Route path="/user" element={<User />} />
 
                 {/* 404 Page */}
                 <Route path="*" element={<NotFound />} />

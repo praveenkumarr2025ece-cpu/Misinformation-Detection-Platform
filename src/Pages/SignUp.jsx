@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { z } from "zod";
 import { Link, useNavigate } from "react-router-dom";
+import API from "../api/axios";
 
 const signUpSchema = z.object({
     name: z.string().min(2, "Name must contain at least 2 characters"),
@@ -17,11 +18,14 @@ function SignUp() {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [message, setMessage] = useState("");
+    const [loading, setLoading] = useState(false);
 
     const navigate = useNavigate();
 
-    function handleSignUp(e) {
+    async function handleSignUp(e) {
         e.preventDefault();
+
+        setMessage("");
 
         const result = signUpSchema.safeParse({
             name,
@@ -34,30 +38,37 @@ function SignUp() {
             return;
         }
 
-        const existingUser = JSON.parse(
-            localStorage.getItem("registeredUser")
-        );
+        try {
+            setLoading(true);
 
-        if (existingUser && existingUser.email === email) {
-            setMessage("This email is already registered. Please login.");
-            return;
+            // Send registration details to backend
+            const response = await API.post("/user/register", {
+                name,
+                email,
+                password
+            });
+
+            if (response.data.success) {
+
+                alert("Registration Successful! Please login.");
+
+                setName("");
+                setEmail("");
+                setPassword("");
+
+                navigate("/signin");
+            }
+
+        } catch (error) {
+
+            setMessage(
+                error.response?.data?.message ||
+                "Registration failed. Please try again."
+            );
+
+        } finally {
+            setLoading(false);
         }
-
-        const user = {
-            name,
-            email,
-            password
-        };
-
-        localStorage.setItem("registeredUser", JSON.stringify(user));
-
-        alert("Registration Successful! Please login.");
-
-        setName("");
-        setEmail("");
-        setPassword("");
-
-        navigate("/signin");
     }
 
     return (
@@ -101,8 +112,12 @@ function SignUp() {
                         </p>
                     )}
 
-                    <Button type="submit" className="w-full">
-                        Create Account
+                    <Button
+                        type="submit"
+                        className="w-full"
+                        disabled={loading}
+                    >
+                        {loading ? "Creating Account..." : "Create Account"}
                     </Button>
 
                 </form>

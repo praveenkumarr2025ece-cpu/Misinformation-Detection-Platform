@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 
+import API from './api/axios';
+
 import {
     Search,
     Bell,
@@ -10,10 +12,12 @@ import {
     Settings,
     LogOut,
     CheckCheck,
-    Menu
+    Menu,
+    Trash2
 } from 'lucide-react';
 
 function Navbar() {
+
     const navigate = useNavigate();
 
     // Search states
@@ -23,11 +27,8 @@ function Navbar() {
 
     // Notification states
     const [showNotifications, setShowNotifications] = useState(false);
-    const [notifications, setNotifications] = useState(() => {
-        return JSON.parse(
-            localStorage.getItem('truthLensNotifications') || '[]'
-        );
-    });
+    const [notifications, setNotifications] = useState([]);
+    const [notificationLoading, setNotificationLoading] = useState(false);
 
     // Profile state
     const [showProfile, setShowProfile] = useState(false);
@@ -40,32 +41,69 @@ function Navbar() {
         localStorage.getItem('registeredUser') || 'null'
     );
 
-    // Update notifications
-    useEffect(() => {
-        function updateNotifications() {
-            const savedNotifications = JSON.parse(
-                localStorage.getItem('truthLensNotifications') || '[]'
-            );
+    // Get authentication token
+    const getAuthConfig = () => {
+        const token = localStorage.getItem('token');
 
-            setNotifications(savedNotifications);
+        return {
+            headers: {
+                Authorization: `Bearer ${token}`
+            }
+        };
+    };
+
+    // Fetch notifications from backend
+    const fetchNotifications = async () => {
+
+        const token = localStorage.getItem('token');
+
+        if (!token) {
+            setNotifications([]);
+            return;
         }
 
-        window.addEventListener(
-            'notificationsUpdated',
-            updateNotifications
-        );
+        try {
 
-        return () => {
-            window.removeEventListener(
-                'notificationsUpdated',
-                updateNotifications
+            setNotificationLoading(true);
+
+            const response = await API.get(
+                '/notifications',
+                getAuthConfig()
             );
-        };
+
+            setNotifications(response.data.data || []);
+
+        } catch (error) {
+
+            console.error(
+                'Notification loading error:',
+                error.response?.data || error.message
+            );
+
+        } finally {
+
+            setNotificationLoading(false);
+
+        }
+    };
+
+    // Load notifications when Navbar mounts
+    useEffect(() => {
+
+        fetchNotifications();
+
     }, []);
+
+    // Calculate unread notification count
+    const unreadCount = notifications.filter(
+        (notification) => !notification.isRead
+    ).length;
 
     // Search functionality
     function handleSearchClick() {
+
         if (!showSearch) {
+
             const savedArticles = JSON.parse(
                 localStorage.getItem('articles') || '[]'
             );
@@ -85,69 +123,187 @@ function Navbar() {
     );
 
     function handleArticleClick() {
+
         setShowSearch(false);
         setSearchTerm('');
+
         navigate('/history');
     }
 
-    // Notification functionality
-    const unreadCount = notifications.filter(
-        (notification) => !notification.read
-    ).length;
+    // Notification bell functionality
+    async function handleBellClick() {
 
-    function handleBellClick() {
-        setShowNotifications(!showNotifications);
+        const willOpen = !showNotifications;
+
+        setShowNotifications(willOpen);
         setShowSearch(false);
         setShowProfile(false);
         setShowMenu(false);
+
+        // Refresh notifications whenever dropdown opens
+        if (willOpen) {
+            await fetchNotifications();
+        }
     }
 
-    function markAllAsRead() {
-        const updatedNotifications = notifications.map((notification) => ({
-            ...notification,
-            read: true
-        }));
+    // Mark one notification as read
+    async function handleNotificationClick(notification) {
 
-        localStorage.setItem(
-            'truthLensNotifications',
-            JSON.stringify(updatedNotifications)
-        );
+        try {
 
-        setNotifications(updatedNotifications);
+            if (!notification.isRead) {
+
+                await API.put(
+                    `/notifications/${notification._id}/read`,
+                    {},
+                    getAuthConfig()
+                );
+
+                // Update notification locally
+                setNotifications((previous) =>
+                    previous.map((item) =>
+                        item._id === notification._id
+                            ? { ...item, isRead: true }
+                            : item
+                    )
+                );
+            }
+
+            // Keep dropdown open
+            // Notification remains visible
+
+        } catch (error) {
+
+            console.error(
+                'Mark notification as read error:',
+                error.response?.data || error.message
+            );
+
+            alert(
+                error.response?.data?.message ||
+                'Unable to update notification.'
+            );
+        }
     }
 
-    function handleNotificationClick(notification) {
-        const updatedNotifications = notifications.map((item) =>
-            item.id === notification.id
-                ? { ...item, read: true }
-                : item
-        );
+    // Mark all notifications as read
+    async function markAllAsRead() {
 
-        localStorage.setItem(
-            'truthLensNotifications',
-            JSON.stringify(updatedNotifications)
-        );
+        try {
 
-        setNotifications(updatedNotifications);
-        setShowNotifications(false);
-        navigate('/history');
+            const unreadNotifications = notifications.filter(
+                (notification) => !notification.isRead
+            );
+
+            await Promise.all(
+                unreadNotifications.map((notification) =>
+                    API.put(
+                        `/notifications/${notification._id}/read`,
+                        {},
+                        getAuthConfig()
+                    )
+                )
+            );
+
+            setNotifications((previous) =>
+                previous.map((notification) => ({
+                    ...notification,
+                    isRead: true
+                }))
+            );
+
+        } catch (error) {
+
+            console.error(
+                'Mark all notifications as read error:',
+                error.response?.data || error.message
+            );
+
+            alert(
+                error.response?.data?.message ||
+                'Unable to mark all notifications as read.'
+            );
+
+            fetchNotifications();
+        }
+    }
+
+    // Delete notification
+    async function handleDeleteNotification(e, notificationId) {
+
+        console.log('DELETE BUTTON CLICKED:', notificationId);
+
+        e.stopPropagation();
+
+        try {
+
+            console.log('Sending DELETE API request...');
+
+            const response = await API.delete(
+                `/notifications/${notificationId}`,
+                getAuthConfig()
+            );
+
+            console.log('BACKEND RESPONSE:', response.data);
+
+            if (response.data.success) {
+
+                setNotifications((previous) =>
+                    previous.filter(
+                        (notification) =>
+                            notification._id !== notificationId
+                    )
+                );
+
+                console.log('FRONTEND STATE UPDATED');
+
+            }
+
+        } catch (error) {
+
+            console.error(
+                'DELETE API ERROR:',
+                error.response?.data || error.message
+            );
+
+            alert(
+                error.response?.data?.message ||
+                'Unable to delete notification.'
+            );
+        }
+    }
+
+    // Format notification date
+    function formatDate(date) {
+
+        if (!date) return '';
+
+        return new Date(date).toLocaleString();
     }
 
     // Profile functionality
     function handleProfileClick() {
+
         setShowProfile(!showProfile);
         setShowSearch(false);
         setShowNotifications(false);
         setShowMenu(false);
     }
 
+    // Logout functionality
     function handleLogout() {
+
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+
         setShowProfile(false);
+
         navigate('/signin');
     }
 
     // Hamburger functionality
     function handleMenuClick() {
+
         setShowMenu(!showMenu);
         setShowSearch(false);
         setShowNotifications(false);
@@ -159,6 +315,7 @@ function Navbar() {
     }
 
     return (
+
         <nav className="relative z-30 flex items-center justify-between px-4 md:px-8 py-5 bg-white dark:bg-gray-900 text-gray-800 dark:text-white border-b border-gray-200 dark:border-gray-700 shadow-sm transition-colors">
 
             {/* Logo */}
@@ -209,7 +366,7 @@ function Navbar() {
             {/* Right Side Icons */}
             <div className="flex items-center gap-4 md:gap-5">
 
-                {/* Hamburger Menu - Mobile */}
+                {/* Hamburger Menu */}
                 <button
                     onClick={handleMenuClick}
                     aria-label="Toggle navigation menu"
@@ -253,18 +410,14 @@ function Navbar() {
 
             </div>
 
-            {/* Mobile Navigation Dropdown */}
+            {/* Mobile Navigation */}
             {showMenu && (
+
                 <div className="absolute top-full left-0 w-full bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-700 shadow-lg p-5 flex flex-col gap-4 md:hidden">
 
                     <NavLink
                         to="/home"
                         onClick={closeMenu}
-                        className={({ isActive }) =>
-                            isActive
-                                ? "text-blue-600 dark:text-blue-400 font-semibold"
-                                : "hover:text-blue-600 dark:hover:text-blue-400"
-                        }
                     >
                         Home
                     </NavLink>
@@ -272,7 +425,6 @@ function Navbar() {
                     <NavLink
                         to="/about"
                         onClick={closeMenu}
-                        className="hover:text-blue-600 dark:hover:text-blue-400"
                     >
                         About Us
                     </NavLink>
@@ -280,7 +432,6 @@ function Navbar() {
                     <NavLink
                         to="/signup"
                         onClick={closeMenu}
-                        className="hover:text-blue-600 dark:hover:text-blue-400"
                     >
                         Sign Up
                     </NavLink>
@@ -288,7 +439,6 @@ function Navbar() {
                     <NavLink
                         to="/contact"
                         onClick={closeMenu}
-                        className="hover:text-blue-600 dark:hover:text-blue-400"
                     >
                         Contact
                     </NavLink>
@@ -298,6 +448,7 @@ function Navbar() {
 
             {/* Search Dropdown */}
             {showSearch && (
+
                 <div className="absolute right-4 md:right-32 top-16 w-80 max-w-[calc(100vw-2rem)] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl p-4">
 
                     <input
@@ -317,6 +468,7 @@ function Navbar() {
                         )}
 
                         {searchTerm && filteredArticles.map((article) => (
+
                             <button
                                 key={article.id}
                                 onClick={handleArticleClick}
@@ -324,22 +476,27 @@ function Navbar() {
                             >
                                 {article.title}
                             </button>
+
                         ))}
 
                     </div>
+
                 </div>
             )}
 
             {/* Notification Dropdown */}
             {showNotifications && (
+
                 <div className="absolute right-12 md:right-16 top-16 w-80 max-w-[calc(100vw-2rem)] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl p-4">
 
                     <div className="flex items-center justify-between mb-3">
+
                         <h3 className="font-semibold">
                             Notifications
                         </h3>
 
                         {unreadCount > 0 && (
+
                             <button
                                 onClick={markAllAsRead}
                                 className="text-xs text-blue-600 dark:text-blue-400 flex items-center gap-1"
@@ -347,45 +504,95 @@ function Navbar() {
                                 <CheckCheck size={14} />
                                 Mark all read
                             </button>
+
                         )}
+
                     </div>
 
                     <div className="max-h-64 overflow-y-auto">
 
-                        {notifications.length === 0 && (
+                        {notificationLoading && (
+
+                            <p className="text-sm text-gray-500 p-3">
+                                Loading notifications...
+                            </p>
+
+                        )}
+
+                        {!notificationLoading && notifications.length === 0 && (
+
                             <p className="text-sm text-gray-500 p-3">
                                 No notifications yet.
                             </p>
+
                         )}
 
-                        {notifications.map((notification) => (
-                            <button
-                                key={notification.id}
-                                onClick={() =>
-                                    handleNotificationClick(notification)
-                                }
-                                className={`w-full text-left p-3 rounded-lg mb-2 hover:bg-gray-100 dark:hover:bg-gray-700 ${
-                                    !notification.read
+                        {!notificationLoading && notifications.map((notification) => (
+
+                            <div
+                                key={notification._id}
+                                className={`flex items-start gap-2 p-3 rounded-lg mb-2 ${
+                                    !notification.isRead
                                         ? 'bg-blue-50 dark:bg-gray-700'
-                                        : ''
+                                        : 'hover:bg-gray-100 dark:hover:bg-gray-700'
                                 }`}
                             >
-                                <p className="text-sm font-medium">
-                                    {notification.message || notification.title || 'New notification'}
-                                </p>
 
-                                <p className="text-xs text-gray-500 mt-1">
-                                    {notification.time || notification.createdAt || ''}
-                                </p>
-                            </button>
+                                <button
+                                    onClick={() =>
+                                        handleNotificationClick(notification)
+                                    }
+                                    className="flex-1 min-w-0 text-left"
+                                >
+
+                                    <p className="text-sm font-medium">
+                                        {notification.title || 'Notification'}
+                                    </p>
+
+                                    <p className="text-sm text-gray-600 dark:text-gray-300 mt-1 break-words">
+                                        {notification.message}
+                                    </p>
+
+                                    <p className="text-xs text-gray-500 mt-1">
+                                        {formatDate(notification.createdAt)}
+                                    </p>
+
+                                    {!notification.isRead && (
+
+                                        <span className="mt-2 inline-block text-xs font-medium text-blue-600 dark:text-blue-400">
+                                            Unread
+                                        </span>
+
+                                    )}
+
+                                </button>
+
+                                {/* Delete Notification */}
+                                <button
+                                    onClick={(e) =>
+                                        handleDeleteNotification(
+                                            e,
+                                            notification._id
+                                        )
+                                    }
+                                    aria-label="Delete notification"
+                                    className="shrink-0 p-1 text-gray-400 hover:text-red-500"
+                                >
+                                    <Trash2 size={16} />
+                                </button>
+
+                            </div>
+
                         ))}
 
                     </div>
+
                 </div>
             )}
 
             {/* Profile Dropdown */}
             {showProfile && (
+
                 <div className="absolute right-4 top-16 w-64 max-w-[calc(100vw-2rem)] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl p-4">
 
                     <div className="border-b border-gray-200 dark:border-gray-700 pb-3 mb-3">
@@ -397,6 +604,7 @@ function Navbar() {
                             </div>
 
                             <div className="min-w-0">
+
                                 <p className="font-semibold truncate">
                                     {user?.name || 'User'}
                                 </p>
@@ -404,6 +612,7 @@ function Navbar() {
                                 <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
                                     {user?.email || 'No email available'}
                                 </p>
+
                             </div>
 
                         </div>

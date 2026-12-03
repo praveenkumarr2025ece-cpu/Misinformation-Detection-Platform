@@ -10,75 +10,109 @@ import {
     Save,
     RotateCcw,
     Settings as SettingsIcon,
-    CheckCircle
+    CheckCircle,
+    AlertCircle,
+    Loader2
 } from 'lucide-react';
 
-function getSavedUser() {
-    try {
-        return JSON.parse(
-            localStorage.getItem('registeredUser') || 'null'
-        );
-    } catch {
-        return null;
-    }
-}
+import API from '../api/axios';
 
 function Settings() {
 
-    const [name, setName] = useState(() => {
-        return getSavedUser()?.name || '';
-    });
+    const [name, setName] = useState('');
+    const [email, setEmail] = useState('');
 
-    const [email, setEmail] = useState(() => {
-        return getSavedUser()?.email || '';
-    });
+    const [notifications, setNotifications] = useState(true);
+    const [darkMode, setDarkMode] = useState(false);
 
-    const [notifications, setNotifications] = useState(
-        localStorage.getItem('notifications') !== 'false'
-    );
-
-    const [darkMode, setDarkMode] = useState(
-        localStorage.getItem('darkMode') === 'true'
-    );
+    const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
 
     const [message, setMessage] = useState('');
+    const [messageType, setMessageType] = useState('');
 
-    // Apply dark mode whenever it changes.
+    const [savedSettings, setSavedSettings] = useState(null);
+
+    // Load profile and preferences from backend.
     useEffect(() => {
-        document.documentElement.classList.toggle('dark', darkMode);
-        localStorage.setItem('darkMode', String(darkMode));
-    }, [darkMode]);
 
-    // Save notification preference whenever it changes.
+        const loadSettings = async () => {
+
+            try {
+
+                setLoading(true);
+
+                // Get JWT token from localStorage.
+                const token = localStorage.getItem('token');
+
+                if (!token) {
+                    throw new Error('Please login first.');
+                }
+
+                // Authentication headers.
+                const config = {
+                    headers: {
+                        Authorization: `Bearer ${token}`
+                    }
+                };
+
+                // Fetch profile and settings.
+                const [profileResponse, settingsResponse] =
+                    await Promise.all([
+                        API.get('/user/profile', config),
+                        API.get('/user/settings', config)
+                    ]);
+
+                const profile = profileResponse.data.data;
+                const preferences = settingsResponse.data.data;
+
+                setName(profile.name || '');
+                setEmail(profile.email || '');
+
+                setNotifications(
+                    preferences.notifications ?? true
+                );
+
+                setDarkMode(
+                    preferences.darkMode ?? false
+                );
+
+                setSavedSettings({
+                    name: profile.name || '',
+                    email: profile.email || '',
+                    notifications: preferences.notifications ?? true,
+                    darkMode: preferences.darkMode ?? false
+                });
+
+            } catch (error) {
+
+                console.error('Settings loading error:', error);
+
+                setMessageType('error');
+
+                setMessage(
+                    error.response?.data?.message ||
+                    error.message ||
+                    'Unable to load settings.'
+                );
+
+            } finally {
+
+                setLoading(false);
+
+            }
+        };
+
+        loadSettings();
+
+    }, []);
+
+    // Apply dark mode.
     useEffect(() => {
-        localStorage.setItem(
-            'notifications',
-            String(notifications)
-        );
-    }, [notifications]);
 
-    // Save settings.
-    function handleSave(e) {
-        e.preventDefault();
-
-        const existingUser = getSavedUser();
-
-        if (existingUser) {
-            const updatedUser = {
-                ...existingUser,
-                name: name.trim(),
-                email: email.trim()
-            };
-
-            localStorage.setItem(
-                'registeredUser',
-                JSON.stringify(updatedUser)
-            );
-        }
-
-        localStorage.setItem(
-            'notifications',
-            String(notifications)
+        document.documentElement.classList.toggle(
+            'dark',
+            darkMode
         );
 
         localStorage.setItem(
@@ -86,28 +120,143 @@ function Settings() {
             String(darkMode)
         );
 
-        setMessage('Settings saved successfully!');
-    }
+    }, [darkMode]);
 
-    // Restore saved settings.
-    function handleReset() {
-        const user = getSavedUser();
+    // Save profile and preferences.
+    const handleSave = async (e) => {
 
-        setName(user?.name || '');
-        setEmail(user?.email || '');
-
-        setNotifications(
-            localStorage.getItem('notifications') !== 'false'
-        );
-
-        setDarkMode(
-            localStorage.getItem('darkMode') === 'true'
-        );
+        e.preventDefault();
 
         setMessage('');
+        setMessageType('');
+
+        if (!name.trim() || !email.trim()) {
+
+            setMessageType('error');
+            setMessage('Please enter your name and email.');
+
+            return;
+        }
+
+        try {
+
+            setSaving(true);
+
+            const token = localStorage.getItem('token');
+
+            if (!token) {
+                throw new Error('Please login first.');
+            }
+
+            // Authentication headers.
+            const config = {
+                headers: {
+                    Authorization: `Bearer ${token}`
+                }
+            };
+
+            // Update profile.
+            await API.put('/user/profile', {
+                name: name.trim(),
+                email: email.trim()
+            }, config);
+
+            // Update preferences.
+            await API.put('/user/settings', {
+                notifications,
+                darkMode
+            }, config);
+
+            // Update localStorage for existing frontend components.
+            const existingUser = JSON.parse(
+                localStorage.getItem('registeredUser') || '{}'
+            );
+
+            localStorage.setItem(
+                'registeredUser',
+                JSON.stringify({
+                    ...existingUser,
+                    name: name.trim(),
+                    email: email.trim()
+                })
+            );
+
+            localStorage.setItem(
+                'notifications',
+                String(notifications)
+            );
+
+            localStorage.setItem(
+                'darkMode',
+                String(darkMode)
+            );
+
+            // Update saved values.
+            setSavedSettings({
+                name: name.trim(),
+                email: email.trim(),
+                notifications,
+                darkMode
+            });
+
+            setMessageType('success');
+            setMessage('Settings saved successfully!');
+
+        } catch (error) {
+
+            console.error('Settings save error:', error);
+
+            setMessageType('error');
+
+            setMessage(
+                error.response?.data?.message ||
+                error.message ||
+                'Unable to save settings. Please try again.'
+            );
+
+        } finally {
+
+            setSaving(false);
+
+        }
+    };
+
+    // Reset to last saved values.
+    function handleReset() {
+
+        if (!savedSettings) return;
+
+        setName(savedSettings.name);
+        setEmail(savedSettings.email);
+
+        setNotifications(savedSettings.notifications);
+        setDarkMode(savedSettings.darkMode);
+
+        setMessage('');
+        setMessageType('');
+    }
+
+    // Loading screen.
+    if (loading) {
+
+        return (
+
+            <main className="flex min-h-screen items-center justify-center bg-background text-foreground">
+
+                <div className="flex items-center gap-3 text-muted-foreground">
+
+                    <Loader2 size={22} className="animate-spin" />
+
+                    Loading your settings...
+
+                </div>
+
+            </main>
+        );
     }
 
     return (
+
         <main className="min-h-screen min-w-0 flex-1 overflow-x-hidden bg-background p-4 text-foreground md:p-8">
 
             {/* Page Header */}
@@ -118,6 +267,7 @@ function Settings() {
                 </div>
 
                 <div className="min-w-0">
+
                     <h1 className="text-2xl font-bold">
                         Settings
                     </h1>
@@ -125,6 +275,7 @@ function Settings() {
                     <p className="mt-1 text-sm text-muted-foreground">
                         Manage your TruthLens account and workspace preferences.
                     </p>
+
                 </div>
 
             </div>
@@ -144,6 +295,7 @@ function Settings() {
                         </div>
 
                         <div>
+
                             <h2 className="text-lg font-semibold">
                                 Profile Information
                             </h2>
@@ -151,6 +303,7 @@ function Settings() {
                             <p className="text-sm text-muted-foreground">
                                 Update your personal account details.
                             </p>
+
                         </div>
 
                     </div>
@@ -163,6 +316,7 @@ function Settings() {
                         </div>
 
                         <div className="min-w-0">
+
                             <h3 className="break-words font-semibold">
                                 {name || 'Your Name'}
                             </h3>
@@ -170,6 +324,7 @@ function Settings() {
                             <p className="break-all text-sm text-muted-foreground">
                                 {email || 'Your email address'}
                             </p>
+
                         </div>
 
                     </div>
@@ -181,10 +336,7 @@ function Settings() {
                             htmlFor="settings-name"
                             className="mb-2 flex items-center gap-2 text-sm font-medium"
                         >
-                            <User
-                                size={17}
-                                className="shrink-0 text-muted-foreground"
-                            />
+                            <User size={17} className="text-muted-foreground" />
                             Full Name
                         </label>
 
@@ -198,7 +350,7 @@ function Settings() {
                             }}
                             placeholder="Enter your name"
                             required
-                            className="block h-12 w-full min-w-0 rounded-lg border border-input bg-background px-4 py-3 text-left text-sm leading-normal text-foreground outline-none focus:ring-2 focus:ring-blue-500"
+                            className="block h-12 w-full rounded-lg border border-input bg-background px-4 py-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-blue-500"
                         />
 
                     </div>
@@ -210,10 +362,7 @@ function Settings() {
                             htmlFor="settings-email"
                             className="mb-2 flex items-center gap-2 text-sm font-medium"
                         >
-                            <Mail
-                                size={17}
-                                className="shrink-0 text-muted-foreground"
-                            />
+                            <Mail size={17} className="text-muted-foreground" />
                             Email Address
                         </label>
 
@@ -227,7 +376,7 @@ function Settings() {
                             }}
                             placeholder="Enter your email"
                             required
-                            className="block h-12 w-full min-w-0 rounded-lg border border-input bg-background px-4 py-3 text-left text-sm leading-normal text-foreground outline-none focus:ring-2 focus:ring-blue-500"
+                            className="block h-12 w-full rounded-lg border border-input bg-background px-4 py-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-blue-500"
                         />
 
                     </div>
@@ -244,6 +393,7 @@ function Settings() {
                         </div>
 
                         <div>
+
                             <h2 className="text-lg font-semibold">
                                 Application Preferences
                             </h2>
@@ -251,6 +401,7 @@ function Settings() {
                             <p className="text-sm text-muted-foreground">
                                 Customize how TruthLens works.
                             </p>
+
                         </div>
 
                     </div>
@@ -261,13 +412,11 @@ function Settings() {
                         <div className="flex min-w-0 items-center gap-3">
 
                             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted">
-                                <Bell
-                                    size={20}
-                                    className="text-muted-foreground"
-                                />
+                                <Bell size={20} className="text-muted-foreground" />
                             </div>
 
                             <div className="min-w-0">
+
                                 <h3 className="font-medium">
                                     Notifications
                                 </h3>
@@ -275,6 +424,7 @@ function Settings() {
                                 <p className="mt-1 text-sm text-muted-foreground">
                                     Enable or disable notification preferences.
                                 </p>
+
                             </div>
 
                         </div>
@@ -294,6 +444,7 @@ function Settings() {
                                     : 'bg-gray-300 dark:bg-gray-600'
                             }`}
                         >
+
                             <span
                                 className={`absolute left-0 top-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${
                                     notifications
@@ -301,6 +452,7 @@ function Settings() {
                                         : 'translate-x-1'
                                 }`}
                             />
+
                         </button>
 
                     </div>
@@ -313,20 +465,15 @@ function Settings() {
                             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted">
 
                                 {darkMode ? (
-                                    <Moon
-                                        size={20}
-                                        className="text-muted-foreground"
-                                    />
+                                    <Moon size={20} className="text-muted-foreground" />
                                 ) : (
-                                    <Sun
-                                        size={20}
-                                        className="text-muted-foreground"
-                                    />
+                                    <Sun size={20} className="text-muted-foreground" />
                                 )}
 
                             </div>
 
                             <div className="min-w-0">
+
                                 <h3 className="font-medium">
                                     Dark Mode
                                 </h3>
@@ -334,6 +481,7 @@ function Settings() {
                                 <p className="mt-1 text-sm text-muted-foreground">
                                     Switch between light and dark appearance.
                                 </p>
+
                             </div>
 
                         </div>
@@ -353,6 +501,7 @@ function Settings() {
                                     : 'bg-gray-300 dark:bg-gray-600'
                             }`}
                         >
+
                             <span
                                 className={`absolute left-0 top-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${
                                     darkMode
@@ -360,6 +509,7 @@ function Settings() {
                                         : 'translate-x-1'
                                 }`}
                             />
+
                         </button>
 
                     </div>
@@ -371,15 +521,28 @@ function Settings() {
 
                     <button
                         type="submit"
-                        className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 font-semibold text-white transition hover:bg-blue-700"
+                        disabled={saving}
+                        className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                        <Save size={18} />
-                        Save Settings
+
+                        {saving ? (
+                            <>
+                                <Loader2 size={18} className="animate-spin" />
+                                Saving...
+                            </>
+                        ) : (
+                            <>
+                                <Save size={18} />
+                                Save Settings
+                            </>
+                        )}
+
                     </button>
 
                     <button
                         type="button"
                         onClick={handleReset}
+                        disabled={saving || !savedSettings}
                         className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-border bg-card px-6 font-semibold text-foreground transition hover:bg-muted"
                     >
                         <RotateCcw size={18} />
@@ -388,24 +551,34 @@ function Settings() {
 
                 </div>
 
-                {/* Success Message */}
+                {/* Response Message */}
                 {message && (
+
                     <div
                         role="status"
-                        className="flex items-center gap-3 rounded-lg border border-green-200 bg-green-50 p-4 text-sm font-medium text-green-700 dark:border-green-900 dark:bg-green-950 dark:text-green-300"
+                        className={`flex items-center gap-3 rounded-lg border p-4 text-sm font-medium ${
+                            messageType === 'success'
+                                ? 'border-green-200 bg-green-50 text-green-700 dark:border-green-900 dark:bg-green-950 dark:text-green-300'
+                                : 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300'
+                        }`}
                     >
-                        <CheckCircle
-                            size={20}
-                            className="shrink-0"
-                        />
+
+                        {messageType === 'success' ? (
+                            <CheckCircle size={20} className="shrink-0" />
+                        ) : (
+                            <AlertCircle size={20} className="shrink-0" />
+                        )}
 
                         <span>{message}</span>
+
                     </div>
+
                 )}
 
             </form>
 
         </main>
+
     );
 }
 

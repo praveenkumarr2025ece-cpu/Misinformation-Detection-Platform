@@ -1,84 +1,110 @@
 
 const Todo = require('../models/Todo');
 
-// 1. Get all Todos
-exports.getTodo = async (req, res) => {
+// GET all todos
+exports.getTodo = async (req, res, next) => {
     try {
         const data = await Todo.find();
 
-        res.status(200).json(data);
+        res.status(200).json({
+            success: true,
+            data: data
+        });
 
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        next(err);
     }
 };
 
-
-// 2. Get Todo by ID
-exports.getTodoByI = async (req, res) => {
+// GET todo by ID
+exports.getTodoByI = async (req, res, next) => {
     try {
         const data = await Todo.findById(req.params.id);
 
         if (!data) {
-            return res.status(404).json({ message: "Todo not found" });
+            const error = new Error("Todo not found");
+            error.statusCode = 404;
+            return next(error);
         }
 
-        res.status(200).json(data);
+        res.status(200).json({
+            success: true,
+            data: data
+        });
 
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        next(err);
     }
 };
 
-
-// 3. Create Todo
-exports.createTodo = async (req, res) => {
+// CREATE todo
+exports.createTodo = async (req, res, next) => {
     try {
+        if (!req.body || !req.body.task || !req.body.task.trim()) {
+            const error = new Error("Task is required");
+            error.statusCode = 400;
+            return next(error);
+        }
+
         const data = await Todo.create({
             task: req.body.task
         });
 
-        res.status(201).json(data);
+        res.status(201).json({
+            success: true,
+            data: data
+        });
 
     } catch (err) {
-        res.status(400).json({ message: err.message });
+        next(err);
     }
 };
 
-
-// 4. Edit Todo
-exports.editTodo = async (req, res) => {
+// UPDATE todo
+exports.editTodo = async (req, res, next) => {
     try {
         const data = await Todo.findByIdAndUpdate(
             req.params.id,
             req.body,
-            { new: true, runValidators: true }
+            {
+                new: true,
+                runValidators: true
+            }
         );
 
         if (!data) {
-            return res.status(404).json({ message: "Todo not found" });
+            const error = new Error("Todo not found");
+            error.statusCode = 404;
+            return next(error);
         }
 
-        res.status(200).json(data);
+        res.status(200).json({
+            success: true,
+            data: data
+        });
 
     } catch (err) {
-        res.status(400).json({ message: err.message });
+        next(err);
     }
 };
 
-
-// 5. Delete Todo
-exports.deleteTodo = async (req, res) => {
+// DELETE todo
+exports.deleteTodo = async (req, res, next) => {
     try {
         const data = await Todo.findByIdAndDelete(req.params.id);
 
         if (!data) {
-            return res.status(404).json({ message: "Todo not found" });
+            const error = new Error("Todo not found");
+            error.statusCode = 404;
+            return next(error);
         }
 
-        res.status(200).json({ message: "Todo deleted successfully" });
+        res.status(200).json({
+            success: true,
+            message: "Todo deleted successfully"
+        });
 
     } catch (err) {
-        res.status(400).json({ message: err.message });
+        next(err);
     }
 };
