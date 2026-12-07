@@ -4,32 +4,67 @@ import { NavLink } from 'react-router-dom';
 import {
     LayoutDashboard,
     FileSearch,
+    FileCheck,
     History,
     ChartBar,
     Settings
 } from 'lucide-react';
 
+import getUserRole from '../../lib/getUserRole';
+
 function Sidebar({ onNavigate }) {
+    const userRole = getUserRole();
+    const isAdmin = userRole === 'admin';
 
     const menuItems = [
-        { name: 'Dashboard', path: '/home', icon: LayoutDashboard },
-        { name: 'Verify News', path: '/verify', icon: FileSearch },
-        { name: 'Verification History', path: '/history', icon: History },
-        { name: 'Reports', path: '/reports', icon: ChartBar },
-        { name: 'Settings', path: '/settings', icon: Settings }
+        {
+            name: 'Dashboard',
+            path: '/home',
+            icon: LayoutDashboard
+        },
+
+        ...(isAdmin
+            ? [
+                {
+                    name: 'Article Verification',
+                    path: '/admin/articles',
+                    icon: FileCheck
+                }
+            ]
+            : [
+                {
+                    name: 'Verify News',
+                    path: '/verify',
+                    icon: FileSearch
+                }
+            ]),
+
+        {
+            name: 'Verification History',
+            path: '/history',
+            icon: History
+        },
+        {
+            name: 'Reports',
+            path: '/reports',
+            icon: ChartBar
+        },
+        {
+            name: 'Settings',
+            path: '/settings',
+            icon: Settings
+        }
     ];
 
     return (
         <aside className="w-64 min-w-64 min-h-screen h-full bg-sidebar text-sidebar-foreground border-r border-sidebar-border p-4">
 
-            {/* Sidebar Heading */}
             <h2 className="font-bold text-lg mb-8 mt-2 px-3">
-                TruthLens
-            </h2>
+    TruthLens — Role: {userRole || 'EMPTY'}
+</h2>
 
-            {/* Navigation Items */}
+            {/* Navigation Menu */}
             <div className="flex flex-col gap-2">
-
                 {menuItems.map((item) => {
                     const Icon = item.icon;
 
@@ -51,11 +86,9 @@ function Sidebar({ onNavigate }) {
                             <span className="block text-sm whitespace-nowrap">
                                 {item.name}
                             </span>
-
                         </NavLink>
                     );
                 })}
-
             </div>
 
         </aside>

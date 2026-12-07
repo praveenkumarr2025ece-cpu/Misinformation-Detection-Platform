@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
-import Sidebar from './Sidebar';
+import SideBar from './SideBar';
 
 function DashboardLayout() {
     const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -12,11 +12,13 @@ function DashboardLayout() {
         <div className="flex min-h-screen bg-background text-foreground">
 
             {/* Desktop Sidebar */}
-            <div className={`hidden md:block shrink-0 transition-all duration-300 ${
-                sidebarOpen ? 'w-64' : 'w-0'
-            }`}>
+            <div
+                className={`hidden md:block shrink-0 transition-all duration-300 ${
+                    sidebarOpen ? 'w-64' : 'w-0'
+                }`}
+            >
                 {sidebarOpen && (
-                    <Sidebar
+                    <SideBar
                         collapsed={false}
                         onNavigate={() => {}}
                     />
@@ -40,6 +42,7 @@ function DashboardLayout() {
                 }`}
             >
                 <div className="relative h-full">
+
                     <button
                         onClick={() => setMobileSidebarOpen(false)}
                         className="absolute right-3 top-4 z-10 p-2 rounded-lg hover:bg-sidebar-accent text-sidebar-foreground"
@@ -48,10 +51,11 @@ function DashboardLayout() {
                         <X size={20} />
                     </button>
 
-                    <Sidebar
+                    <SideBar
                         collapsed={false}
                         onNavigate={() => setMobileSidebarOpen(false)}
                     />
+
                 </div>
             </div>
 

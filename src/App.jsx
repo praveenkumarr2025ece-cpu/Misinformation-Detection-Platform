@@ -13,14 +13,15 @@ import AdminArticles from './Pages/AdminArticles';
 import AdminDashboard from './Pages/AdminDashboard';
 import AdminUsers from './Pages/AdminUsers';
 
-import Todo from "./component/Todo";
-import User from "./component/User";
+import Todo from './component/Todo';
+import User from './component/User';
 
 import {
     BrowserRouter,
     Routes,
     Route,
-    useLocation
+    useLocation,
+    Navigate
 } from 'react-router-dom';
 
 import Navbar from './Navbar';
@@ -30,6 +31,18 @@ import SignUp from './Pages/SignUp';
 import Contact from './Pages/Contact';
 import SystemBanner from './components/layout/SystemBanner';
 
+import getUserRole from './lib/getUserRole';
+
+// Prevent admins from accessing the article submission page
+function UserOnlyRoute({ children }) {
+    const userRole = getUserRole();
+
+    if (userRole === 'admin') {
+        return <Navigate to="/admin/dashboard" replace />;
+    }
+
+    return children;
+}
 
 function Layout() {
     const location = useLocation();
@@ -54,7 +67,15 @@ function Layout() {
 
                     <Route path="/home" element={<Home />} />
 
-                    <Route path="/verify" element={<VerifyNews />} />
+                    {/* Normal User Article Submission */}
+                    <Route
+                        path="/verify"
+                        element={
+                            <UserOnlyRoute>
+                                <VerifyNews />
+                            </UserOnlyRoute>
+                        }
+                    />
 
                     <Route path="/history" element={<History />} />
 
@@ -106,7 +127,6 @@ function Layout() {
         </>
     );
 }
-
 
 function App() {
     return (

@@ -21,6 +21,7 @@ const reportRouter = require('./routes/reportRouter');
 const notificationRouter = require('./routes/notificationRouter');
 const contactRouter = require('./routes/contactRouter');
 const uploadRouter = require('./routes/uploadRouter');
+const aiRouter = require('./routes/aiRouter');
 
 const app = express();
 
@@ -43,7 +44,7 @@ app.use('/reports', reportRouter);
 app.use('/notifications', notificationRouter);
 app.use('/contact', contactRouter);
 app.use('/upload', uploadRouter);
-
+app.use('/ai', aiRouter);
 // Global error middleware (must be last)
 app.use(errorMiddleware);
 

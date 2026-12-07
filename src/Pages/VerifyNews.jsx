@@ -15,7 +15,8 @@ import {
     Trash2,
     Edit,
     ImagePlus,
-    X
+    X,
+    Sparkles
 } from 'lucide-react';
 
 import API from '../api/axios';
@@ -30,6 +31,11 @@ function VerifyNews() {
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
     const [deletingArticleId, setDeletingArticleId] = useState(null);
+
+    // AI article analysis state
+    const [analyzing, setAnalyzing] = useState(false);
+    const [aiAnalysis, setAiAnalysis] = useState(null);
+    const [aiError, setAiError] = useState('');
 
     // Image states
     const [selectedImage, setSelectedImage] = useState(null);
@@ -100,6 +106,62 @@ function VerifyNews() {
     useEffect(() => {
         fetchArticles();
     }, []);
+
+    // Analyze the current article using backend OpenRouter endpoint
+    const handleAnalyzeArticle = async () => {
+        setAiError('');
+        setAiAnalysis(null);
+
+        if (!title.trim() || !content.trim()) {
+            setAiError(
+                'Please enter both the article title and content before analysis.'
+            );
+            return;
+        }
+
+        if (title.trim().length > 200) {
+            setAiError('Title cannot exceed 200 characters.');
+            return;
+        }
+
+        if (content.trim().length > MAX_CONTENT_LENGTH) {
+            setAiError('Article content cannot exceed 5000 characters.');
+            return;
+        }
+
+        try {
+            setAnalyzing(true);
+
+            const response = await API.post('/ai/analyze', {
+                title: title.trim(),
+                content: content.trim()
+            });
+
+            if (!response.data.success || !response.data.analysis) {
+                throw new Error(
+                    response.data.message ||
+                    'Unable to analyze this article.'
+                );
+            }
+
+            setAiAnalysis(response.data.analysis);
+
+        } catch (error) {
+            console.error(
+                'AI ARTICLE ANALYSIS ERROR:',
+                error.response?.data || error.message
+            );
+
+            setAiError(
+                error.response?.data?.message ||
+                error.message ||
+                'AI analysis failed. Please try again.'
+            );
+
+        } finally {
+            setAnalyzing(false);
+        }
+    };
 
     // Reset image selection
     const resetImage = () => {
@@ -182,6 +244,8 @@ function VerifyNews() {
         resetImage();
 
         setEditingArticleId(article._id);
+        setAiAnalysis(null);
+        setAiError('');
 
         setTitle(article.title || '');
         setContent(article.content || '');
@@ -208,6 +272,8 @@ function VerifyNews() {
 
         setEditingArticleId(null);
         setEditingStatus('');
+        setAiAnalysis(null);
+        setAiError('');
 
         setTitle('');
         setContent('');
@@ -298,6 +364,8 @@ function VerifyNews() {
 
                 setEditingArticleId(null);
                 setEditingStatus('');
+                setAiAnalysis(null);
+                setAiError('');
 
                 setTitle('');
                 setContent('');
@@ -366,6 +434,8 @@ function VerifyNews() {
                 }
 
                 // Clear form
+                setAiAnalysis(null);
+                setAiError('');
                 setTitle('');
                 setContent('');
                 setSource('');
@@ -555,7 +625,11 @@ function VerifyNews() {
                         <input
                             type="text"
                             value={title}
-                            onChange={(e) => setTitle(e.target.value)}
+                            onChange={(e) => {
+                                setTitle(e.target.value);
+                                setAiAnalysis(null);
+                                setAiError('');
+                            }}
                             placeholder="Enter the news headline"
                             maxLength={200}
                             className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
@@ -575,7 +649,11 @@ function VerifyNews() {
 
                         <textarea
                             value={content}
-                            onChange={(e) => setContent(e.target.value)}
+                            onChange={(e) => {
+                                setContent(e.target.value);
+                                setAiAnalysis(null);
+                                setAiError('');
+                            }}
                             placeholder="Paste the news article content here..."
                             rows={6}
                             maxLength={MAX_CONTENT_LENGTH}
@@ -585,6 +663,128 @@ function VerifyNews() {
                         <p className="mt-1 text-right text-xs text-slate-400">
                             {content.length}/{MAX_CONTENT_LENGTH}
                         </p>
+                    </div>
+
+                    {/* AI Article Analysis */}
+                    <div className="rounded-xl border border-violet-200 bg-violet-50/60 p-4">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                                <h3 className="flex items-center gap-2 font-semibold text-slate-900">
+                                    <Sparkles size={18} className="text-violet-600" />
+                                    AI-Powered Article Analysis
+                                </h3>
+
+                                <p className="mt-1 text-sm text-slate-600">
+                                    Get an AI assessment of the article before submitting it.
+                                </p>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={handleAnalyzeArticle}
+                                disabled={analyzing || submitting}
+                                className="flex shrink-0 items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                                {analyzing ? (
+                                    <>
+                                        <Loader2 size={17} className="animate-spin" />
+                                        Analyzing...
+                                    </>
+                                ) : (
+                                    <>
+                                        <Sparkles size={17} />
+                                        Analyze with AI
+                                    </>
+                                )}
+                            </button>
+                        </div>
+
+                        {aiError && (
+                            <div className="mt-4 flex items-start gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                                <AlertCircle size={18} className="mt-0.5 shrink-0" />
+                                <span>{aiError}</span>
+                            </div>
+                        )}
+
+                        {aiAnalysis && (
+                            <div className="mt-4 space-y-4 rounded-xl border border-slate-200 bg-white p-4">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <h4 className="font-semibold text-slate-900">
+                                        AI Analysis Result
+                                    </h4>
+
+                                    <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                                        aiAnalysis.assessment === 'Likely Reliable'
+                                            ? 'bg-green-100 text-green-700'
+                                            : aiAnalysis.assessment === 'Potentially Misleading'
+                                                ? 'bg-red-100 text-red-700'
+                                                : 'bg-amber-100 text-amber-800'
+                                    }`}>
+                                        {aiAnalysis.assessment}
+                                    </span>
+                                </div>
+
+                                <div>
+                                    <p className="text-sm font-semibold text-slate-700">
+                                        Summary
+                                    </p>
+
+                                    <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">
+                                        {aiAnalysis.summary}
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <p className="text-sm font-semibold text-slate-700">
+                                        AI Explanation
+                                    </p>
+
+                                    <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">
+                                        {aiAnalysis.reasoning}
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <p className="text-sm font-semibold text-slate-700">
+                                        Warning Signs
+                                    </p>
+
+                                    {Array.isArray(aiAnalysis.warningSigns) && aiAnalysis.warningSigns.length > 0 ? (
+                                        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600">
+                                            {aiAnalysis.warningSigns.map((warning, index) => (
+                                                <li key={`${index}-${warning}`}>
+                                                    {warning}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    ) : (
+                                        <p className="mt-1 text-sm text-slate-600">
+                                            No specific warning signs were identified in the supplied text.
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="flex flex-wrap gap-2 text-sm">
+                                    <span className="rounded-lg bg-slate-100 px-3 py-2 text-slate-700">
+                                        Confidence: <strong>{aiAnalysis.confidence}</strong>
+                                    </span>
+                                </div>
+
+                                <div className="rounded-lg bg-amber-50 p-3">
+                                    <p className="text-sm font-semibold text-amber-900">
+                                        Important limitation
+                                    </p>
+
+                                    <p className="mt-1 text-sm text-amber-800">
+                                        {aiAnalysis.limitations}
+                                    </p>
+                                </div>
+
+                                <p className="text-xs text-slate-500">
+                                    AI analysis is advisory only. It does not independently verify facts or change the article's verification status. An admin must make the final decision.
+                                </p>
+                            </div>
+                        )}
                     </div>
 
                     {/* Source URL */}

@@ -17,7 +17,13 @@ const adminMiddleware = require('../middleware/adminMiddleware');
 const articleRouter = express.Router();
 
 // Public route
-articleRouter.get('/', getArticles);
+// Admin-only: view articles submitted by normal users
+articleRouter.get(
+    '/',
+    authMiddleware,
+    adminMiddleware,
+    getArticles
+);
 
 // Protected user routes
 articleRouter.get('/my-articles', authMiddleware, getMyArticles);

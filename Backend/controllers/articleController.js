@@ -76,20 +76,33 @@ const deleteCloudinaryImage = async (publicId) => {
 
 
 // 1. Get all articles
+
+// Get articles submitted by normal users only (admin-only endpoint)
 exports.getArticles = async (req, res, next) => {
     try {
         const articles = await Article.find()
+            .populate({
+                path: 'userId',
+                select: 'name email role',
+                match: { role: 'user' }
+            })
             .sort({ submittedAt: -1 });
+
+        // Remove articles whose submitter is not a normal user
+        const userArticles = articles.filter(
+            article => article.userId !== null
+        );
 
         res.status(200).json({
             success: true,
-            data: articles
+            data: userArticles
         });
 
     } catch (error) {
         next(error);
     }
 };
+
 
 
 // 2. Get article by ID
