@@ -7,7 +7,6 @@ import {
     CheckCircle,
     Clock,
     ShieldAlert,
-    FileSearch,
     ExternalLink,
     ChevronDown,
     ChevronUp,
@@ -18,7 +17,6 @@ import {
 import API from '../api/axios';
 
 function History() {
-
     const [articles, setArticles] = useState([]);
 
     const [searchTerm, setSearchTerm] = useState('');
@@ -30,7 +28,7 @@ function History() {
     const [error, setError] = useState('');
     const [updatingId, setUpdatingId] = useState(null);
 
-    // Get JWT token
+    // Get JWT authentication configuration
     function getAuthConfig() {
         const token = localStorage.getItem('token');
 
@@ -41,27 +39,25 @@ function History() {
         };
     }
 
-    // Fetch logged-in user's articles from backend
+    // Fetch all normal users' articles for admin verification history
     async function fetchArticles() {
-
         try {
             setLoading(true);
             setError('');
 
             const response = await API.get(
-                '/articles/my-articles',
+                '/articles/',
                 getAuthConfig()
             );
 
             setArticles(response.data.data || []);
 
         } catch (err) {
-
-            console.error('History API error:', err);
+            console.error('Admin History API error:', err);
 
             setError(
                 err.response?.data?.message ||
-                'Unable to load your article history.'
+                'Unable to load verification history.'
             );
 
         } finally {
@@ -73,26 +69,25 @@ function History() {
         fetchArticles();
     }, []);
 
-    // Update article status in MongoDB
+    // Admin verifies an article using the dedicated verification API
     async function updateStatus(id, newStatus) {
-
         const article = articles.find(
             item => (item._id || item.id) === id
         );
 
-        if (!article || article.status === newStatus) return;
+        if (!article || article.status === newStatus) {
+            return;
+        }
 
         try {
             setUpdatingId(id);
             setError('');
 
-            const response = await API.put(
-                `/articles/${id}`,
+            const response = await API.patch(
+                `/articles/${id}/verify`,
                 {
-                    title: article.title,
-                    content: article.content,
-                    source: article.source,
-                    status: newStatus
+                    status: newStatus,
+                    verificationRemarks: article.verificationRemarks || ''
                 },
                 getAuthConfig()
             );
@@ -102,36 +97,20 @@ function History() {
             setArticles(previous =>
                 previous.map(item =>
                     (item._id || item.id) === id
-                        ? updatedArticle
+                        ? {
+                            ...item,
+                            ...updatedArticle
+                        }
                         : item
                 )
             );
 
-            // Create notification through backend
-            try {
-                await API.post(
-                    '/notifications',
-                    {
-                        title: 'Article status updated',
-                        message: `${article.title} marked as ${newStatus}`,
-                        type: 'Info'
-                    },
-                    getAuthConfig()
-                );
-            } catch (notificationError) {
-                console.error(
-                    'Notification creation failed:',
-                    notificationError
-                );
-            }
-
         } catch (err) {
-
-            console.error('Status update error:', err);
+            console.error('Article verification error:', err);
 
             setError(
                 err.response?.data?.message ||
-                'Unable to update article status.'
+                'Unable to verify article.'
             );
 
         } finally {
@@ -164,7 +143,7 @@ function History() {
                 return <ShieldAlert size={15} />;
 
             case 'Under Review':
-                return <FileSearch size={15} />;
+                return <Newspaper size={15} />;
 
             default:
                 return <Clock size={15} />;
@@ -196,15 +175,16 @@ function History() {
         article => article.status === 'Fake News'
     ).length;
 
-    // Search, filter and sort
+    // Search, filter and sort articles
     const filteredArticles = articles
         .filter(article => {
-
             const search = searchTerm.toLowerCase();
 
             const matchesSearch =
                 (article.title || '').toLowerCase().includes(search) ||
-                (article.content || '').toLowerCase().includes(search);
+                (article.content || '').toLowerCase().includes(search) ||
+                (article.userId?.name || '').toLowerCase().includes(search) ||
+                (article.userId?.email || '').toLowerCase().includes(search);
 
             const matchesStatus =
                 filterStatus === 'All' ||
@@ -215,7 +195,6 @@ function History() {
             return matchesSearch && matchesStatus;
         })
         .sort((a, b) => {
-
             const dateA = new Date(a.submittedAt || 0).getTime();
             const dateB = new Date(b.submittedAt || 0).getTime();
 
@@ -225,12 +204,10 @@ function History() {
         });
 
     return (
-
         <main className="min-h-screen w-full min-w-0 max-w-full overflow-x-hidden bg-background p-4 text-foreground sm:p-6 lg:p-8">
 
             {/* Header */}
             <div className="mb-8 flex items-center gap-3">
-
                 <div className="flex shrink-0 items-center justify-center rounded-xl bg-blue-100 p-3 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
                     <HistoryIcon size={25} />
                 </div>
@@ -241,16 +218,15 @@ function History() {
                     </h1>
 
                     <p className="mt-1 text-sm text-muted-foreground">
-                        Search, filter and manage submitted news articles.
+                        Review, search and manage articles submitted by users.
                     </p>
                 </div>
-
             </div>
 
             {/* Loading */}
             {loading && (
                 <div className="py-10 text-center text-muted-foreground">
-                    Loading your article history...
+                    Loading verification history...
                 </div>
             )}
 
@@ -258,6 +234,7 @@ function History() {
             {error && (
                 <div className="mb-6 rounded-lg bg-red-100 p-4 text-sm text-red-700">
                     {error}
+
                     <button
                         onClick={fetchArticles}
                         className="ml-3 font-semibold underline"
@@ -268,9 +245,7 @@ function History() {
             )}
 
             {!loading && (
-
                 <>
-
                     {/* Statistics */}
                     <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
@@ -281,6 +256,7 @@ function History() {
                                 </p>
                                 <Newspaper size={22} className="text-blue-600" />
                             </div>
+
                             <h2 className="mt-3 text-3xl font-bold">
                                 {articles.length}
                             </h2>
@@ -293,6 +269,7 @@ function History() {
                                 </p>
                                 <Clock size={22} className="text-yellow-500" />
                             </div>
+
                             <h2 className="mt-3 text-3xl font-bold">
                                 {pendingCount}
                             </h2>
@@ -305,6 +282,7 @@ function History() {
                                 </p>
                                 <CheckCircle size={22} className="text-green-600" />
                             </div>
+
                             <h2 className="mt-3 text-3xl font-bold">
                                 {verifiedCount}
                             </h2>
@@ -317,6 +295,7 @@ function History() {
                                 </p>
                                 <ShieldAlert size={22} className="text-red-600" />
                             </div>
+
                             <h2 className="mt-3 text-3xl font-bold">
                                 {fakeCount}
                             </h2>
@@ -334,7 +313,6 @@ function History() {
                         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
 
                             <div className="relative min-w-0">
-
                                 <Search
                                     size={19}
                                     className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
@@ -342,12 +320,11 @@ function History() {
 
                                 <input
                                     type="text"
-                                    placeholder="Search title or content..."
+                                    placeholder="Search title, content or user..."
                                     value={searchTerm}
                                     onChange={e => setSearchTerm(e.target.value)}
                                     className="h-12 w-full rounded-lg border border-input bg-background py-3 pl-11 pr-4 text-sm outline-none focus:ring-2 focus:ring-blue-500"
                                 />
-
                             </div>
 
                             <select
@@ -363,7 +340,6 @@ function History() {
                             </select>
 
                             <div className="relative min-w-0">
-
                                 <ArrowUpDown
                                     size={17}
                                     className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
@@ -382,18 +358,15 @@ function History() {
                                     size={16}
                                     className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
                                 />
-
                             </div>
 
                         </div>
-
                     </div>
 
                     {/* Article History */}
                     <div className="rounded-xl border border-border bg-card p-5 shadow-sm sm:p-6">
 
                         <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-
                             <div>
                                 <h2 className="text-xl font-semibold">
                                     Article History
@@ -407,13 +380,10 @@ function History() {
                             <span className="w-fit rounded-full bg-blue-100 px-3 py-1 text-sm font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
                                 {filteredArticles.length} Results
                             </span>
-
                         </div>
 
                         {filteredArticles.length === 0 ? (
-
                             <div className="py-12 text-center">
-
                                 <Newspaper
                                     size={42}
                                     className="mx-auto text-muted-foreground"
@@ -424,7 +394,7 @@ function History() {
                                 </h3>
 
                                 <p className="mt-2 text-sm text-muted-foreground">
-                                    Try changing your search or filter settings.
+                                    No submitted articles match your search or filter.
                                 </p>
 
                                 <button
@@ -436,27 +406,20 @@ function History() {
                                 >
                                     Clear Filters
                                 </button>
-
                             </div>
-
                         ) : (
-
                             <div className="space-y-5">
-
                                 {filteredArticles.map(article => {
-
                                     const id = article._id || article.id;
                                     const isExpanded = expandedArticle === id;
 
                                     return (
-
                                         <article
                                             key={id}
                                             className="min-w-0 overflow-hidden rounded-xl border border-border p-5 transition hover:shadow-md"
                                         >
 
                                             <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-
                                                 <h3 className="min-w-0 break-words text-lg font-semibold">
                                                     {article.title}
                                                 </h3>
@@ -465,7 +428,22 @@ function History() {
                                                     {getStatusIcon(article.status)}
                                                     {article.status || 'Pending'}
                                                 </span>
+                                            </div>
 
+                                            {/* Submitter details */}
+                                            <div className="mt-3 text-sm text-muted-foreground">
+                                                <p>
+                                                    Submitted by:{' '}
+                                                    <span className="font-medium text-foreground">
+                                                        {article.userId?.name || 'Unknown user'}
+                                                    </span>
+                                                </p>
+
+                                                {article.userId?.email && (
+                                                    <p className="mt-1">
+                                                        Email: {article.userId.email}
+                                                    </p>
+                                                )}
                                             </div>
 
                                             <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-6 text-muted-foreground">
@@ -475,24 +453,27 @@ function History() {
                                             </p>
 
                                             {(article.content || '').length > 180 && (
-
                                                 <button
                                                     onClick={() => setExpandedArticle(isExpanded ? null : id)}
                                                     className="mt-2 flex items-center gap-1 text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
                                                 >
                                                     {isExpanded ? (
-                                                        <>Show Less <ChevronUp size={16} /></>
+                                                        <>
+                                                            Show Less
+                                                            <ChevronUp size={16} />
+                                                        </>
                                                     ) : (
-                                                        <>Read More <ChevronDown size={16} /></>
+                                                        <>
+                                                            Read More
+                                                            <ChevronDown size={16} />
+                                                        </>
                                                     )}
                                                 </button>
-
                                             )}
 
                                             <div className="mt-5 flex min-w-0 flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
 
                                                 {article.source ? (
-
                                                     <a
                                                         href={article.source}
                                                         target="_blank"
@@ -504,22 +485,31 @@ function History() {
                                                             {article.source}
                                                         </span>
                                                     </a>
-
                                                 ) : (
-
                                                     <span className="text-sm text-muted-foreground">
                                                         No source provided
                                                     </span>
-
                                                 )}
 
                                                 <span className="shrink-0 text-xs text-muted-foreground">
                                                     {formatDate(article.submittedAt)}
                                                 </span>
-
                                             </div>
 
-                                            {/* Status update buttons */}
+                                            {/* Verification remarks */}
+                                            {article.verificationRemarks && (
+                                                <div className="mt-4 rounded-lg bg-muted p-3">
+                                                    <p className="text-xs font-semibold text-muted-foreground">
+                                                        Verification Remarks
+                                                    </p>
+
+                                                    <p className="mt-1 whitespace-pre-wrap break-words text-sm">
+                                                        {article.verificationRemarks}
+                                                    </p>
+                                                </div>
+                                            )}
+
+                                            {/* Admin verification buttons */}
                                             <div className="mt-5 flex flex-wrap gap-2 border-t border-border pt-4">
 
                                                 <button
@@ -535,42 +525,18 @@ function History() {
                                                     disabled={article.status === 'Fake News' || updatingId === id}
                                                     className="rounded-lg bg-red-600 px-3 py-2 text-xs font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm"
                                                 >
-                                                    Mark Fake News
-                                                </button>
-
-                                                <button
-                                                    onClick={() => updateStatus(id, 'Under Review')}
-                                                    disabled={article.status === 'Under Review' || updatingId === id}
-                                                    className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm"
-                                                >
-                                                    Under Review
-                                                </button>
-
-                                                <button
-                                                    onClick={() => updateStatus(id, 'Pending')}
-                                                    disabled={!article.status || article.status === 'Pending' || updatingId === id}
-                                                    className="rounded-lg bg-yellow-500 px-3 py-2 text-xs font-medium text-white hover:bg-yellow-600 disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm"
-                                                >
-                                                    Mark Pending
+                                                    {updatingId === id ? 'Updating...' : 'Mark Fake News'}
                                                 </button>
 
                                             </div>
-
                                         </article>
-
                                     );
                                 })}
-
                             </div>
-
                         )}
-
                     </div>
-
                 </>
-
             )}
-
         </main>
     );
 }

@@ -6,9 +6,13 @@ import { z } from "zod";
 import { Link, useNavigate } from "react-router-dom";
 import API from "../api/axios";
 
+import PhoneInput from "react-phone-number-input";
+import "react-phone-number-input/style.css";
+
 const signUpSchema = z.object({
     name: z.string().min(2, "Name must contain at least 2 characters"),
     email: z.email("Enter a valid email address"),
+    phone: z.string().min(8, "Enter a valid phone number"),
     password: z.string().min(6, "Password must contain at least 6 characters")
 });
 
@@ -16,6 +20,7 @@ function SignUp() {
 
     const [name, setName] = useState("");
     const [email, setEmail] = useState("");
+    const [phone, setPhone] = useState("");
     const [password, setPassword] = useState("");
     const [message, setMessage] = useState("");
     const [loading, setLoading] = useState(false);
@@ -30,6 +35,7 @@ function SignUp() {
         const result = signUpSchema.safeParse({
             name,
             email,
+            phone,
             password
         });
 
@@ -41,10 +47,10 @@ function SignUp() {
         try {
             setLoading(true);
 
-            // Send registration details to backend
             const response = await API.post("/user/register", {
                 name,
                 email,
+                phone,
                 password
             });
 
@@ -54,6 +60,7 @@ function SignUp() {
 
                 setName("");
                 setEmail("");
+                setPhone("");
                 setPassword("");
 
                 navigate("/signin");
@@ -98,6 +105,26 @@ function SignUp() {
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                     />
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                            Phone Number
+                        </label>
+
+                        <PhoneInput
+                            international
+                            defaultCountry="IN"
+                            countryCallingCodeEditable={false}
+                            value={phone}
+                            onChange={(value) => setPhone(value || "")}
+                            placeholder="Enter phone number"
+                            className="truthlens-phone-input"
+                        />
+
+                        <p className="text-xs text-gray-500 mt-2">
+                            Select your country and enter your phone number.
+                        </p>
+                    </div>
 
                     <Input
                         type="password"

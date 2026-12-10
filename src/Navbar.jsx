@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 
 import API from './api/axios';
+import socket from './api/socket';
 
 import {
     Search,
@@ -117,6 +118,32 @@ function Navbar() {
     useEffect(() => {
         fetchProfile();
         fetchNotifications();
+    }, []);
+
+    // Listen for real-time Socket.IO notifications
+    useEffect(() => {
+        const handleNewNotification = (notification) => {
+            console.log('New real-time notification:', notification);
+
+            setNotifications((previous) => {
+                // Prevent duplicate notifications
+                const alreadyExists = previous.some(
+                    (item) => item._id === notification._id
+                );
+
+                if (alreadyExists) {
+                    return previous;
+                }
+
+                return [notification, ...previous];
+            });
+        };
+
+        socket.on('newNotification', handleNewNotification);
+
+        return () => {
+            socket.off('newNotification', handleNewNotification);
+        };
     }, []);
 
     // Calculate unread notification count
@@ -286,6 +313,8 @@ function Navbar() {
 
     // Logout functionality
     function handleLogout() {
+        socket.disconnect();
+
         localStorage.removeItem('token');
         localStorage.removeItem('user');
         localStorage.removeItem('registeredUser');

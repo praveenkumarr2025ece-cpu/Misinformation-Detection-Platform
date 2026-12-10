@@ -4,10 +4,21 @@ const Article = require('../models/Article');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
+// Normalize phone numbers into international format
+const normalizePhone = (phone) => {
+    return phone.trim().replace(/[\s()-]/g, '');
+};
+
+// Validate international phone number format
+const isValidPhone = (phone) => {
+    return /^\+[1-9]\d{7,14}$/.test(phone);
+};
+
 // Escape special characters in search input
 const escapeRegex = (value) => {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 };
+
 
 // GET ALL USERS + SEARCH + ARTICLE COUNTS
 exports.getUsers = async (req, res, next) => {
@@ -26,7 +37,8 @@ exports.getUsers = async (req, res, next) => {
 
             filter.$or = [
                 { name: searchRegex },
-                { email: searchRegex }
+                { email: searchRegex },
+                { phone: searchRegex }
             ];
         }
 
@@ -35,7 +47,6 @@ exports.getUsers = async (req, res, next) => {
             .sort({ createdAt: -1 })
             .lean();
 
-        // Count articles only when userId exists and is not null
         const articleCounts = await Article.aggregate([
             {
                 $match: {
@@ -77,6 +88,7 @@ exports.getUsers = async (req, res, next) => {
     }
 };
 
+
 // GET USER BY ID + ARTICLE COUNT
 exports.getUserById = async (req, res, next) => {
     try {
@@ -108,10 +120,11 @@ exports.getUserById = async (req, res, next) => {
     }
 };
 
+
 // CREATE USER (ADMIN CRUD)
 exports.createUser = async (req, res, next) => {
     try {
-        const { name, email, password } = req.body;
+        const { name, email, password, phone } = req.body;
 
         if (!name || !email || !password) {
             return res.status(400).json({
@@ -133,11 +146,37 @@ exports.createUser = async (req, res, next) => {
             });
         }
 
+        let normalizedPhone;
+
+        if (phone) {
+            normalizedPhone = normalizePhone(phone);
+
+            if (!isValidPhone(normalizedPhone)) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Enter a valid phone number with country code, e.g. +919876543210'
+                });
+            }
+
+            const existingPhone = await User.findOne({
+                phone: normalizedPhone
+            });
+
+            if (existingPhone) {
+                return res.status(409).json({
+                    success: false,
+                    message: 'Phone number already registered'
+                });
+            }
+        }
+
         const hashedPassword = await bcrypt.hash(password, 10);
 
         const user = await User.create({
             name,
             email: normalizedEmail,
+            phone: normalizedPhone,
+            phoneVerified: false,
             password: hashedPassword,
             role: 'user',
             isActive: true
@@ -150,6 +189,8 @@ exports.createUser = async (req, res, next) => {
                 id: user._id,
                 name: user.name,
                 email: user.email,
+                phone: user.phone,
+                phoneVerified: user.phoneVerified,
                 role: user.role,
                 isActive: user.isActive
             }
@@ -160,14 +201,17 @@ exports.createUser = async (req, res, next) => {
     }
 };
 
+
 // UPDATE USER DETAILS (ADMIN CRUD)
 exports.updateUser = async (req, res, next) => {
     try {
-        const { name, email, password, preferences } = req.body;
+        const { name, email, password, preferences, phone } = req.body;
 
         const updateData = {};
 
-        if (name !== undefined) updateData.name = name;
+        if (name !== undefined) {
+            updateData.name = name;
+        }
 
         if (email !== undefined) {
             updateData.email = email.trim().toLowerCase();
@@ -175,6 +219,37 @@ exports.updateUser = async (req, res, next) => {
 
         if (preferences !== undefined) {
             updateData.preferences = preferences;
+        }
+
+        if (phone !== undefined) {
+            if (phone === '') {
+                updateData.phone = undefined;
+                updateData.phoneVerified = false;
+            } else {
+                const normalizedPhone = normalizePhone(phone);
+
+                if (!isValidPhone(normalizedPhone)) {
+                    return res.status(400).json({
+                        success: false,
+                        message: 'Enter a valid phone number with country code'
+                    });
+                }
+
+                const existingPhone = await User.findOne({
+                    phone: normalizedPhone,
+                    _id: { $ne: req.params.id }
+                });
+
+                if (existingPhone) {
+                    return res.status(409).json({
+                        success: false,
+                        message: 'Phone number already registered'
+                    });
+                }
+
+                updateData.phone = normalizedPhone;
+                updateData.phoneVerified = false;
+            }
         }
 
         if (password) {
@@ -210,6 +285,7 @@ exports.updateUser = async (req, res, next) => {
         next(err);
     }
 };
+
 
 // ACTIVATE / DEACTIVATE USER
 exports.updateUserStatus = async (req, res, next) => {
@@ -262,6 +338,7 @@ exports.updateUserStatus = async (req, res, next) => {
     }
 };
 
+
 // DELETE USER
 exports.deleteUser = async (req, res, next) => {
     try {
@@ -294,19 +371,28 @@ exports.deleteUser = async (req, res, next) => {
     }
 };
 
+
 // REGISTER USER
 exports.registerUser = async (req, res, next) => {
     try {
-        const { name, email, password } = req.body;
+        const { name, email, password, phone } = req.body;
 
-        if (!name || !email || !password) {
+        if (!name || !email || !password || !phone) {
             return res.status(400).json({
                 success: false,
-                message: 'All fields are required'
+                message: 'Name, email, password and phone number are required'
             });
         }
 
         const normalizedEmail = email.trim().toLowerCase();
+        const normalizedPhone = normalizePhone(phone);
+
+        if (!isValidPhone(normalizedPhone)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Enter a valid phone number with country code, e.g. +919876543210'
+            });
+        }
 
         const existingUser = await User.findOne({
             email: normalizedEmail
@@ -319,11 +405,24 @@ exports.registerUser = async (req, res, next) => {
             });
         }
 
+        const existingPhone = await User.findOne({
+            phone: normalizedPhone
+        });
+
+        if (existingPhone) {
+            return res.status(409).json({
+                success: false,
+                message: 'Phone number already registered'
+            });
+        }
+
         const hashedPassword = await bcrypt.hash(password, 10);
 
         const user = await User.create({
             name,
             email: normalizedEmail,
+            phone: normalizedPhone,
+            phoneVerified: false,
             password: hashedPassword,
             role: 'user',
             isActive: true
@@ -336,6 +435,8 @@ exports.registerUser = async (req, res, next) => {
                 id: user._id,
                 name: user.name,
                 email: user.email,
+                phone: user.phone,
+                phoneVerified: user.phoneVerified,
                 role: user.role
             }
         });
@@ -344,6 +445,7 @@ exports.registerUser = async (req, res, next) => {
         next(err);
     }
 };
+
 
 // LOGIN USER
 exports.loginUser = async (req, res, next) => {

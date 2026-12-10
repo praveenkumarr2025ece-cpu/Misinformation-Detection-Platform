@@ -1,5 +1,6 @@
 
 const Contact = require('../models/Contact');
+const logger = require('../lib/logger');
 
 // 1. Submit a contact message
 exports.createContact = async (req, res, next) => {
@@ -20,6 +21,11 @@ exports.createContact = async (req, res, next) => {
             message
         });
 
+        logger.info({
+            message: 'New contact message submitted',
+            contactId: contact._id.toString()
+        });
+
         res.status(201).json({
             success: true,
             message: 'Contact message submitted successfully',
@@ -37,6 +43,12 @@ exports.getContacts = async (req, res, next) => {
     try {
         const contacts = await Contact.find()
             .sort({ createdAt: -1 });
+
+        logger.info({
+            message: 'Contact messages fetched',
+            count: contacts.length,
+            adminId: req.user?.id
+        });
 
         res.status(200).json({
             success: true,
@@ -101,6 +113,13 @@ exports.updateContactStatus = async (req, res, next) => {
             });
         }
 
+        logger.info({
+            message: 'Contact status updated',
+            contactId: contact._id.toString(),
+            status,
+            adminId: req.user?.id
+        });
+
         res.status(200).json({
             success: true,
             message: 'Contact status updated successfully',
@@ -124,6 +143,12 @@ exports.deleteContact = async (req, res, next) => {
                 message: 'Contact message not found'
             });
         }
+
+        logger.info({
+            message: 'Contact message deleted',
+            contactId: contact._id.toString(),
+            adminId: req.user?.id
+        });
 
         res.status(200).json({
             success: true,

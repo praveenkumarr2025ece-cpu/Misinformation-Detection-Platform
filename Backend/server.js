@@ -1,11 +1,17 @@
 
 const express = require('express');
 const dotenv = require('dotenv');
+const http = require('http');
+const { Server } = require('socket.io');
+const jwt = require('jsonwebtoken');
 
-// Load environment variables first
 dotenv.config();
 
+// Winston logger
+const logger = require('./lib/logger');
+
 const connectDB = require('./config/db');
+const User = require('./models/User');
 
 const Egrouter = require('./routes/Egrouter');
 const todoRouter = require('./routes/todoRouter');
@@ -25,17 +31,36 @@ const aiRouter = require('./routes/aiRouter');
 
 const app = express();
 
+const server = http.createServer(app);
+
+// Create Socket.IO server
+const io = new Server(server, {
+    cors: {
+        origin: [
+            'http://localhost:5173',
+            'http://localhost:5174'
+        ],
+        methods: ['GET', 'POST'],
+        credentials: true
+    }
+});
+
+// Make Socket.IO available inside Express routes
+app.set('io', io);
+
 // Middlewares
 app.use(express.json());
-
 app.use(helmet());
 
 app.use(cors({
-    origin: ['http://localhost:5173', 'http://localhost:5174'],
+    origin: [
+        'http://localhost:5173',
+        'http://localhost:5174'
+    ],
     credentials: true
 }));
 
-// Routes
+// Existing routes
 app.use(Egrouter);
 app.use('/todo', todoRouter);
 app.use('/user', userRouter);
@@ -45,13 +70,67 @@ app.use('/notifications', notificationRouter);
 app.use('/contact', contactRouter);
 app.use('/upload', uploadRouter);
 app.use('/ai', aiRouter);
-// Global error middleware (must be last)
+
+// Global error middleware
 app.use(errorMiddleware);
+
+// Socket.IO JWT authentication
+io.use(async (socket, next) => {
+    try {
+        const token = socket.handshake.auth?.token;
+
+        if (!token) {
+            return next(new Error('Authentication required'));
+        }
+
+        const decoded = jwt.verify(
+            token,
+            process.env.JWT_SECRET
+        );
+
+        const user = await User.findById(decoded.id)
+            .select('-password');
+
+        if (!user) {
+            return next(new Error('User account not found'));
+        }
+
+        if (user.isActive === false) {
+            return next(new Error('User account is deactivated'));
+        }
+
+        socket.userId = user._id.toString();
+
+        next();
+
+    } catch (error) {
+        logger.warn(`Socket authentication failed: ${error.message}`);
+        next(new Error('Invalid or expired authentication token'));
+    }
+});
+
+// Socket.IO connection
+io.on('connection', (socket) => {
+    logger.info(`Socket connected: ${socket.id}`);
+
+    const userRoom = `user_${socket.userId}`;
+
+    socket.join(userRoom);
+
+    logger.info(`User joined private room: ${userRoom}`);
+
+    socket.on('disconnect', () => {
+        logger.info(`Socket disconnected: ${socket.id}`);
+    });
+});
 
 // Database connection
 connectDB();
 
 // Start server
-app.listen(process.env.PORT || 3000, () => {
-    console.log(`Server running on http://localhost:${process.env.PORT || 3000}`);
+const PORT = process.env.PORT || 3000;
+
+server.listen(PORT, () => {
+    logger.info(`Server running on http://localhost:${PORT}`);
+    logger.info('Socket.IO is ready!');
 });

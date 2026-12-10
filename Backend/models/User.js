@@ -17,6 +17,20 @@ const userSchema = new mongoose.Schema({
         trim: true
     },
 
+    // Registered phone number for SMS OTP
+    phone: {
+        type: String,
+        trim: true,
+        unique: true,
+        sparse: true
+    },
+
+    // Phone verification status
+    phoneVerified: {
+        type: Boolean,
+        default: false
+    },
+
     password: {
         type: String,
         required: true

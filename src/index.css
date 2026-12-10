@@ -166,3 +166,35 @@
     @apply font-sans;
     }
 }
+
+.truthlens-phone-input {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 40px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    padding: 8px 12px;
+    background: white;
+}
+
+.truthlens-phone-input:focus-within {
+    outline: 2px solid #2563eb;
+    outline-offset: 1px;
+}
+
+.truthlens-phone-input .PhoneInputCountry {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.truthlens-phone-input .PhoneInputInput {
+    min-width: 0;
+    width: 100%;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-size: 14px;
+}

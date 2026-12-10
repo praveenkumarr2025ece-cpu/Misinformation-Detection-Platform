@@ -1,6 +1,8 @@
 
 const Article = require('../models/Article');
+const Notification = require('../models/Notification');
 const cloudinary = require('../config/cloudinary');
+const logger = require('../lib/logger');
 
 // Validate that an image belongs to the logged-in user
 const validateCloudinaryImage = async (imageUrl, publicId, userId) => {
@@ -9,12 +11,10 @@ const validateCloudinaryImage = async (imageUrl, publicId, userId) => {
             return false;
         }
 
-        // Only allow images from our article folder
         if (!publicId.startsWith('truthlens/articles/')) {
             return false;
         }
 
-        // Fetch image details directly from Cloudinary
         const result = await cloudinary.api.resource(
             publicId,
             {
@@ -22,21 +22,18 @@ const validateCloudinaryImage = async (imageUrl, publicId, userId) => {
             }
         );
 
-        // Check uploader ownership
         const uploaderTag = `uploaded_by_${userId}`;
-
         const belongsToUser = result.tags?.includes(uploaderTag);
-
-        // Also verify that the supplied URL matches Cloudinary
         const validUrl = result.secure_url === imageUrl;
 
         return belongsToUser && validUrl;
 
     } catch (error) {
-        console.error(
-            'CLOUDINARY IMAGE VALIDATION ERROR:',
-            error.message
-        );
+        logger.error({
+            message: 'Cloudinary image validation failed',
+            errorMessage: error.message,
+            userId
+        });
 
         return false;
     }
@@ -61,23 +58,30 @@ const deleteCloudinaryImage = async (publicId) => {
         );
 
         if (result.result !== 'ok' && result.result !== 'not found') {
-            console.error('Cloudinary image deletion failed:', result);
+            logger.warn({
+                message: 'Cloudinary image deletion unsuccessful',
+                publicId,
+                result
+            });
         } else {
-            console.log('Cloudinary image deleted:', publicId);
+            logger.info({
+                message: 'Cloudinary image deleted',
+                publicId
+            });
         }
 
     } catch (error) {
-        console.error(
-            'CLOUDINARY DELETE ERROR:',
-            error.message
-        );
+        logger.error({
+            message: 'Cloudinary image deletion failed',
+            publicId,
+            errorMessage: error.message
+        });
     }
 };
 
 
 // 1. Get all articles
-
-// Get articles submitted by normal users only (admin-only endpoint)
+// Admin-only endpoint
 exports.getArticles = async (req, res, next) => {
     try {
         const articles = await Article.find()
@@ -88,10 +92,15 @@ exports.getArticles = async (req, res, next) => {
             })
             .sort({ submittedAt: -1 });
 
-        // Remove articles whose submitter is not a normal user
         const userArticles = articles.filter(
             article => article.userId !== null
         );
+
+        logger.info({
+            message: 'Admin fetched submitted articles',
+            adminId: req.user.id,
+            count: userArticles.length
+        });
 
         res.status(200).json({
             success: true,
@@ -102,7 +111,6 @@ exports.getArticles = async (req, res, next) => {
         next(error);
     }
 };
-
 
 
 // 2. Get article by ID
@@ -146,7 +154,6 @@ exports.createArticle = async (req, res, next) => {
             });
         }
 
-        // Image URL and public ID must be supplied together
         if (
             Boolean(imageUrl) !== Boolean(imagePublicId)
         ) {
@@ -156,7 +163,6 @@ exports.createArticle = async (req, res, next) => {
             });
         }
 
-        // Verify ownership of a newly uploaded image
         if (imagePublicId) {
             const validImage = await validateCloudinaryImage(
                 imageUrl,
@@ -180,6 +186,12 @@ exports.createArticle = async (req, res, next) => {
             imagePublicId: imagePublicId || '',
             userId: req.user.id,
             status: 'Pending'
+        });
+
+        logger.info({
+            message: 'New article submitted',
+            articleId: article._id.toString(),
+            userId: req.user.id
         });
 
         res.status(201).json({
@@ -214,7 +226,7 @@ exports.getMyArticles = async (req, res, next) => {
 
 
 // 5. Update an article
-// Users can edit their own content, but CANNOT change verification status.
+// Users cannot change verification status.
 exports.updateArticle = async (req, res, next) => {
     try {
         const {
@@ -225,7 +237,6 @@ exports.updateArticle = async (req, res, next) => {
             imagePublicId
         } = req.body;
 
-        // Find the article and verify ownership
         const existingArticle = await Article.findOne({
             _id: req.params.id,
             userId: req.user.id
@@ -252,7 +263,6 @@ exports.updateArticle = async (req, res, next) => {
             updateFields.imagePublicId = imagePublicId;
         }
 
-        // Validate image details when image fields are being changed
         const imageFieldsProvided =
             imageUrl !== undefined || imagePublicId !== undefined;
 
@@ -267,7 +277,6 @@ exports.updateArticle = async (req, res, next) => {
                     ? imagePublicId
                     : existingArticle.imagePublicId || '';
 
-            // Both values must be supplied together
             if (
                 Boolean(nextImageUrl) !== Boolean(nextPublicId)
             ) {
@@ -277,13 +286,10 @@ exports.updateArticle = async (req, res, next) => {
                 });
             }
 
-            // Allow the existing image to remain unchanged.
-            // This also supports older images uploaded before ownership tags.
             const imageUnchanged =
                 nextImageUrl === (existingArticle.imageUrl || '') &&
                 nextPublicId === (existingArticle.imagePublicId || '');
 
-            // Verify ownership only when attaching a different image
             if (nextPublicId && !imageUnchanged) {
                 const validImage = await validateCloudinaryImage(
                     nextImageUrl,
@@ -300,7 +306,6 @@ exports.updateArticle = async (req, res, next) => {
             }
         }
 
-        // Update MongoDB first
         const updatedArticle = await Article.findOneAndUpdate(
             {
                 _id: req.params.id,
@@ -322,7 +327,6 @@ exports.updateArticle = async (req, res, next) => {
             });
         }
 
-        // Delete old image only after MongoDB update succeeds
         const oldPublicId = existingArticle.imagePublicId;
         const newPublicId = updatedArticle.imagePublicId;
 
@@ -332,6 +336,12 @@ exports.updateArticle = async (req, res, next) => {
         ) {
             await deleteCloudinaryImage(oldPublicId);
         }
+
+        logger.info({
+            message: 'Article updated successfully',
+            articleId: updatedArticle._id.toString(),
+            userId: req.user.id
+        });
 
         res.status(200).json({
             success: true,
@@ -363,6 +373,12 @@ exports.deleteArticle = async (req, res, next) => {
         if (article.imagePublicId) {
             await deleteCloudinaryImage(article.imagePublicId);
         }
+
+        logger.info({
+            message: 'Article deleted successfully',
+            articleId: article._id.toString(),
+            userId: req.user.id
+        });
 
         res.status(200).json({
             success: true,
@@ -409,6 +425,44 @@ exports.verifyArticle = async (req, res, next) => {
             return res.status(404).json({
                 success: false,
                 message: 'Article not found'
+            });
+        }
+
+        logger.info({
+            message: 'Admin verified article',
+            articleId: article._id.toString(),
+            adminId: req.user.id,
+            status
+        });
+
+        // Create a notification for the article owner
+        try {
+            const notification = await Notification.create({
+                userId: article.userId,
+                title: 'Article verification completed',
+                message: `Your article "${article.title}" has been marked as ${status}.`,
+                type: status === 'Verified' ? 'Success' : 'Warning'
+            });
+
+            const io = req.app.get('io');
+
+            if (io) {
+                io.to(`user_${article.userId.toString()}`)
+                    .emit('newNotification', notification);
+
+                logger.info({
+                    message: 'Real-time notification sent',
+                    userId: article.userId.toString(),
+                    articleId: article._id.toString()
+                });
+            }
+
+        } catch (notificationError) {
+            logger.error({
+                message: 'Notification creation or delivery failed',
+                articleId: article._id.toString(),
+                errorMessage: notificationError.message,
+                stack: notificationError.stack
             });
         }
 

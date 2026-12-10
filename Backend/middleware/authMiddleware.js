@@ -1,6 +1,7 @@
 
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const logger = require('../lib/logger');
 
 const authMiddleware = async (req, res, next) => {
     try {
@@ -8,6 +9,13 @@ const authMiddleware = async (req, res, next) => {
         const authHeader = req.headers.authorization;
 
         if (!authHeader || !authHeader.startsWith('Bearer ')) {
+
+            logger.warn({
+                message: 'Authentication failed: Missing or invalid authorization header',
+                method: req.method,
+                url: req.originalUrl
+            });
+
             return res.status(401).json({
                 success: false,
                 message: 'Access denied. Please login first.'
@@ -28,6 +36,13 @@ const authMiddleware = async (req, res, next) => {
             .select('-password');
 
         if (!user) {
+
+            logger.warn({
+                message: 'Authentication failed: User account not found',
+                method: req.method,
+                url: req.originalUrl
+            });
+
             return res.status(401).json({
                 success: false,
                 message: 'User account not found. Please login again.'
@@ -35,8 +50,15 @@ const authMiddleware = async (req, res, next) => {
         }
 
         // 5. Check whether account is active
-        // Missing isActive means active for older accounts
         if (user.isActive === false) {
+
+            logger.warn({
+                message: 'Authentication failed: Deactivated user account',
+                userId: user._id.toString(),
+                method: req.method,
+                url: req.originalUrl
+            });
+
             return res.status(403).json({
                 success: false,
                 message: 'Your account has been deactivated. Please contact the administrator.'
@@ -55,13 +77,32 @@ const authMiddleware = async (req, res, next) => {
         next();
 
     } catch (error) {
-        if (error.name === 'TokenExpiredError' ||
-            error.name === 'JsonWebTokenError') {
+
+        if (
+            error.name === 'TokenExpiredError' ||
+            error.name === 'JsonWebTokenError'
+        ) {
+
+            logger.warn({
+                message: 'JWT authentication failed',
+                errorName: error.name,
+                method: req.method,
+                url: req.originalUrl
+            });
+
             return res.status(401).json({
                 success: false,
                 message: 'Invalid or expired token'
             });
         }
+
+        logger.error({
+            message: 'Unexpected authentication middleware error',
+            errorMessage: error.message,
+            method: req.method,
+            url: req.originalUrl,
+            stack: error.stack
+        });
 
         next(error);
     }

@@ -1,5 +1,6 @@
 
 const mongoose = require('mongoose');
+const logger = require('../lib/logger');
 
 const connectDB = async () => {
     try {
@@ -8,27 +9,34 @@ const connectDB = async () => {
             bufferCommands: false
         });
 
-        console.log("MongoDB connected successfully");
+        logger.info('MongoDB connected successfully');
 
     } catch (err) {
-        console.log("\n========== MONGODB CONNECTION ERROR ==========");
 
-        console.log("Error name:", err.name);
-        console.log("Error message:", err.message);
+        // Log main MongoDB connection error
+        logger.error({
+            message: 'MongoDB connection failed',
+            errorName: err.name,
+            errorMessage: err.message,
+            stack: err.stack
+        });
 
-        console.log("\nDetailed error:");
-        console.dir(err, { depth: 5 });
-
+        // Log individual server errors
         if (err.reason && err.reason.servers) {
-            console.log("\nIndividual server errors:");
 
             for (const [address, server] of err.reason.servers) {
-                console.log("Server:", address);
-                console.log("Reason:", server.error?.message || "Unknown");
+
+                logger.error({
+                    message: 'MongoDB individual server error',
+                    server: address,
+                    reason: server.error?.message || 'Unknown'
+                });
+
             }
         }
 
-        console.log("\n===============================================\n");
+        // Keep detailed error information in terminal
+        console.error('MongoDB connection error:', err.message);
     }
 };
 

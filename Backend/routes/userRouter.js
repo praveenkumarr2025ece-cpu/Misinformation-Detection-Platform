@@ -18,6 +18,12 @@ const {
 } = require('../controllers/userController');
 
 const {
+    requestPasswordReset,
+    verifyResetOTP,
+    resetPassword
+} = require('../controllers/passwordResetController');
+
+const {
     getProfile,
     updateProfile
 } = require('../controllers/profileController');
@@ -34,6 +40,11 @@ userRouter.put('/profile', authMiddleware, updateProfile);
 // Registration and login
 userRouter.post('/register', registerUser);
 userRouter.post('/login', loginUser);
+
+// PASSWORD RESET ROUTES
+userRouter.post('/forgot-password', requestPasswordReset);
+userRouter.post('/verify-reset-otp', verifyResetOTP);
+userRouter.post('/reset-password', resetPassword);
 
 // User settings
 userRouter.get('/settings', authMiddleware, getSettings);
