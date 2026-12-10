@@ -1,5 +1,7 @@
 
-const API_URL = 'http://localhost:3000/reports';
+import { API_BASE_URL } from './axios';
+
+const API_URL = `${API_BASE_URL}/reports`;
 
 export const getReportSummary = async () => {
     const token = localStorage.getItem('token');
