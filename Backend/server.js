@@ -7,6 +7,7 @@ const jwt = require('jsonwebtoken');
 
 dotenv.config();
 
+// Winston logger
 const logger = require('./lib/logger');
 
 const connectDB = require('./config/db');
@@ -29,6 +30,7 @@ const uploadRouter = require('./routes/uploadRouter');
 const aiRouter = require('./routes/aiRouter');
 
 const app = express();
+
 const server = http.createServer(app);
 
 // Allowed frontend origins
@@ -38,7 +40,7 @@ const allowedOrigins = [
 
     ...(process.env.CLIENT_URL || '')
         .split(',')
-        .map(origin => origin.trim())
+        .map(origin => origin.trim().replace(/\/+$/, ''))
         .filter(Boolean)
 ];
 
@@ -108,7 +110,10 @@ io.use(async (socket, next) => {
         next();
 
     } catch (error) {
-        logger.warn(`Socket authentication failed: ${error.message}`);
+        logger.warn(
+            `Socket authentication failed: ${error.message}`
+        );
+
         next(new Error('Invalid or expired authentication token'));
     }
 });
@@ -128,13 +133,25 @@ io.on('connection', (socket) => {
     });
 });
 
-// Database connection
-connectDB();
+// Start server only after MongoDB connects successfully
+const startServer = async () => {
+    try {
+        await connectDB();
 
-// Start server
-const PORT = process.env.PORT || 3000;
+        const PORT = process.env.PORT || 3000;
 
-server.listen(PORT, '0.0.0.0', () => {
-    logger.info(`Server listening on port ${PORT}`);
-    logger.info('Socket.IO is ready!');
-});
+        server.listen(PORT, '0.0.0.0', () => {
+            logger.info(`Server listening on port ${PORT}`);
+            logger.info('Socket.IO is ready!');
+        });
+
+    } catch (error) {
+        logger.error(
+            `Server startup aborted: ${error.message}`
+        );
+
+        process.exit(1);
+    }
+};
+
+startServer();

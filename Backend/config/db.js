@@ -12,8 +12,6 @@ const connectDB = async () => {
         logger.info('MongoDB connected successfully');
 
     } catch (err) {
-
-        // Log main MongoDB connection error
         logger.error({
             message: 'MongoDB connection failed',
             errorName: err.name,
@@ -21,22 +19,17 @@ const connectDB = async () => {
             stack: err.stack
         });
 
-        // Log individual server errors
         if (err.reason && err.reason.servers) {
-
             for (const [address, server] of err.reason.servers) {
-
                 logger.error({
                     message: 'MongoDB individual server error',
                     server: address,
                     reason: server.error?.message || 'Unknown'
                 });
-
             }
         }
 
-        // Keep detailed error information in terminal
-        console.error('MongoDB connection error:', err.message);
+        throw err;
     }
 };
 
