@@ -17,7 +17,7 @@ import {
     CardContent
 } from '../components/ui/card';
 
-import ActivityCard from '../components/dashboard/ActivityCard';
+import ActivityCard from '../components/Dashboard/ActivityCard';
 
 import { getReportSummary } from '../api/reportAPI';
 
