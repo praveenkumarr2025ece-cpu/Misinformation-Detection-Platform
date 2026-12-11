@@ -1,6 +1,7 @@
 
-import DashboardLayout from './components/layout/DashboardLayout';
 import ErrorBoundary from './components/ErrorBoundary';
+import DashboardLayout from './components/layout/DashBoardLayout';
+import AdminArticles from './Pages/adminArticles';
 
 import AuthPage from './Pages/AuthPage';
 import NotFound from './Pages/NotFound';
@@ -9,7 +10,7 @@ import History from './Pages/History';
 import Reports from './Pages/Reports';
 import Settings from './Pages/Settings';
 import AdminContacts from './Pages/AdminContacts';
-import AdminArticles from './Pages/AdminArticles';
+
 import AdminDashboard from './Pages/AdminDashboard';
 import AdminUsers from './Pages/AdminUsers';
 
@@ -57,7 +58,6 @@ function Layout() {
             {!isLoginPage && <Navbar />}
 
             <Routes>
-
                 {/* Authentication */}
                 <Route path="/" element={<AuthPage />} />
                 <Route path="/signin" element={<AuthPage />} />
@@ -106,7 +106,6 @@ function Layout() {
                         path="/admin/users"
                         element={<AdminUsers />}
                     />
-
                 </Route>
 
                 {/* Other Pages */}
@@ -122,7 +121,6 @@ function Layout() {
 
                 {/* 404 Page */}
                 <Route path="*" element={<NotFound />} />
-
             </Routes>
         </>
     );
